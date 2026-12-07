@@ -36,7 +36,7 @@ class ProfileNoticesTest {
         val english = SettingsNotice.entries.associateWith { context.getString(settingsNoticeText(it)) }
         assertThat(english.values.toSet()).hasSize(SettingsNotice.entries.size)
         assertThat(english.getValue(SettingsNotice.PROFILE_LEFT_EMPTY)).contains("Delete it again")
-        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sv", "tr")) {
+        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sc", "sv", "tr")) {
             val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
             val res = context.createConfigurationContext(config).resources
             for ((notice, text) in english) {

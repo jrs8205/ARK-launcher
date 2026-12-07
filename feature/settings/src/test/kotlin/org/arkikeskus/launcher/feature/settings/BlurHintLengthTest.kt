@@ -35,7 +35,7 @@ import java.util.Locale
 class BlurHintLengthTest {
     @get:Rule val compose = createComposeRule()
 
-    private val languages = listOf("en", "fi", "de", "es", "fr", "pl", "pt", "ru", "sv", "tr")
+    private val languages = listOf("en", "fi", "de", "es", "fr", "pl", "pt", "ru", "sc", "sv", "tr")
     private val hints = listOf(
         R.string.settings_blur_behind_drawer_opaque,
         R.string.settings_blur_behind_drawer_unavailable,

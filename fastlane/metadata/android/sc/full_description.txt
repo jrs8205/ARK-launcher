@@ -1,0 +1,21 @@
+ARK-Launcher est un'aviadore de aplicatziones pro Android, modernu e lèbiu, fatu de su totu cun Jetpack Compose e Material 3. Est a disponimentu in inglesu, finlandesu, tedescu, ispagnolu, frantzesu, polacu, portoghesu, russu, isvedesu, turcu e sardu, e funtzionat comente aviadore indipendente pro chie si siat.
+
+Funtziones:
+
+* Ischermu printzipale a pàginas, cun sas iconas postas in ue cheres e unu traga e lassa flùidu: move sas iconas in una pàgina, dae una pàgina a s'àtera e intre sa grìllia de s'ischermu printzipale e su dock.
+* Dock cun sas aplicatziones preferidas.
+* Profilos: finas a oto ischermos printzipales tuos, cada unu cun sas aplicatziones, su dock, sos trastos e s'aspetu suos.
+* Calàsciu de sas aplicatziones cun chirca universale: aplicatziones, pàginas de sas impostatziones de sistema, cuntatos (si lu cheres) e una carculadora / cunversione de unidades, e una riga a issèberu cun sas aplicatziones prus impreadas (podet contare fintzas sas aplicatziones abertas in àteros logos, cun s'atzessu a sos datos de impreu de Android; disativadu in modu predefinidu).
+* Trastos in s'ischermu printzipale: annanghe·los, càmbia·nde sa mannària, move·los, torra·los a cunfigurare e allarga unu trastu a totu sa largària. Sos trastos cun elencos (lista de tzarradas, calendàrios) iscurrent in su logu issoro.
+* Trastos integrados: unu rellògiu cun sa data, s'eventu imbeniente, s'isvèllia imbeniente e su mèteu a issèberu; bateria; notìficas; e persones (tzarradas agrupadas pro persone).
+* Cartellas in s'ischermu printzipale e in su calàsciu de sas aplicatziones.
+* Pachetes de iconas de àteros (formadu appfilter de ADW/Nova) e iconas cun tema de Material You.
+* Gestos chi si podent cunfigurare: trìsina in susu pro su calàsciu de sas aplicatziones, trìsina in bassu pro sas notìficas, e una trisinadura dae s'oru de manca chi podes cunfigurare comente cheres.
+* Puntos de notìfica / indicadores, e un'istanga de istadu cun tema a issèberu.
+* Còpia de seguresa e riprìstinu de sa dispositzione e de sas impostatziones in un'archìviu. Sos trastos sunt incluidos in sas còpias de seguresa.
+* Toca duas bortas unu logu bòidu de s'ischermu printzipale pro blocare s'ischermu (si lu ativas).
+* Bloca s'iscrivania, cua aplicatziones, càmbia su nùmene de sas aplicatziones cun etichetas tuas, e un'ischermu de impostatziones autònomu.
+
+Impreu de sa rete: s'ùnica funtzione chi impreat internet est su mèteu a issèberu in su trastu de su rellògiu. Bisòngiat su permissu de positzione e leghet su mèteu de como dae Open-Meteo (open-meteo.com) cun sa positzione tua arrotondada a unu chilòmetru, prus o mancu. Su nùmene de su logu benit dae su geocodificadore pròpiu de su telèfonu; petzi si ativas «Nùmene de su logu dae internet» (disativadu in modu predefinidu) e su telèfonu no at unu geocodificadore suo, su nùmene est chircadu in BigDataCloud (bigdatacloud.com). Cun su mèteu disativadu in sas Impostatziones, s'aplicatzione no faghet peruna rechesta de rete.
+
+A indonu e a còdighe abertu, cun sa litzèntzia Apache-2.0.
