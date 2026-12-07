@@ -1,0 +1,1 @@
+Aviadore de aplicatziones modernu e personalizàbile, fatu cun Jetpack Compose

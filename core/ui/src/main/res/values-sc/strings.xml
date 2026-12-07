@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rename_label">Nùmene</string>
+    <string name="rename_save">Sarva</string>
+    <string name="rename_cancel">Annulla</string>
+    <string name="rename_reset">Riprìstina su predefinidu</string>
+    <string name="shortcut_pin">Apica a s\'ischermu printzipale</string>
+    <string name="shortcut_unavailable">S\'incurtzadura no est a disponimentu</string>
+    <string name="app_info_unavailable">No est istadu possìbile abèrrere sos detàllios de s\'aplicatzione</string>
+    <string name="home_full">S\'ischermu printzipale est prenu</string>
+    <string name="notice_work_apps_need_default">Imposta ARK-Launcher comente aviadore de aplicatziones predefinidu pro pònnere in pàusa sas aplicatziones de traballu.</string>
+    <string name="notice_private_space_needs_default">Imposta ARK-Launcher comente aviadore de aplicatziones predefinidu pro blocare o isblocare s\'Ispàtziu privadu.</string>
+    <string name="notice_change_not_saved">No est istadu possìbile sarvare sa modìfica. Non s\'est cambiadu nudda.</string>
+    <string name="notice_profile_not_read">No est istadu possìbile abèrrere unu profilu, e duncas s\'aviadore de aplicatziones est passadu a un\'àteru.</string>
+    <string name="folder_default_name">Cartella</string>
+    <string name="popup_widgets">Trastos</string>
+    <string name="edit_title">Modìfica</string>
+    <string name="edit_icon_hint">Toca s\'icona pro la cambiare</string>
+    <string name="edit_swipe_up">Sa trisinadura in susu aberit</string>
+    <string name="edit_swipe_down">Sa trisinadura in bassu aberit</string>
+    <string name="edit_swipe_up_none">Nudda</string>
+    <string name="edit_swipe_up_none_option">Nudda (sa trisinadura de semper)</string>
+    <string name="icon_change">Càmbia s\'icona</string>
+    <string name="icon_picker_title">Issèbera un\'icona</string>
+    <string name="icon_picker_close">Serra</string>
+    <string name="icon_picker_back">In segus</string>
+    <string name="icon_original">Icona originale</string>
+    <string name="icon_from_gallery">Issèbera dae sa galleria</string>
+    <string name="icon_packs">Pachetes de iconas</string>
+    <string name="icon_packs_none">Non b\'at pachetes de iconas installados. Installa·nde unu dae sa butega de aplicatziones pro impreare inoghe sas iconas suas.</string>
+    <string name="icon_search">Chirca iconas</string>
+    <string name="icon_suggested">Cussigiadas</string>
+    <string name="icon_picture_failed">Cussa immàgine non si podet impreare comente icona.</string>
+    <string name="profile_default_name">Domo</string>
+</resources>

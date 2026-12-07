@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Còpia de seguresa</string>
+    <string name="backup_file_section">Archìviu</string>
+    <string name="backup_export">Esporta in un\'archìviu</string>
+    <string name="backup_import">Importa dae un\'archìviu</string>
+    <string name="backup_default_name">ARK-Launcher-copia-de-seguresa</string>
+    <string name="backup_exported">Còpia de seguresa sarvada</string>
+    <string name="backup_restored">Còpia de seguresa ripristinada</string>
+    <plurals name="backup_restored_skipped">
+        <item quantity="one">Còpia de seguresa ripristinada: %1$d aplicatzione lassada a banda (no est installada)</item>
+        <item quantity="other">Còpia de seguresa ripristinada: %1$d aplicatziones lassadas a banda (non sunt installadas)</item>
+    </plurals>
+    <string name="backup_import_invalid">Archìviu de còpia de seguresa non vàlidu o non cumpatìbile</string>
+    <string name="backup_error_too_large">S\'archìviu de sa còpia de seguresa est tropu mannu</string>
+    <string name="backup_failed">S\'operatzione no est resèssida</string>
+    <string name="backup_import_read_blocked">Su servìtziu de memòria de Android at blocadu sa letura de custu archìviu. Issèbera·lu dae Iscarrigamentos e non dae sas cartellas de sa memòria de su telèfonu, o aberi·lu cun ARK-Launcher dae un\'àteru gestore de archìvios.</string>
+    <string name="backup_import_timeout">S\'archìviu non s\'est abertu in tempus. Torra a proare, o issèbera·lu dae Iscarrigamentos o dae un\'àteru gestore de archìvios.</string>
+    <string name="backup_open_with_label">Riprìstina in ARK-Launcher</string>
+    <string name="backup_restoring">Ripristinende…</string>
+    <string name="backup_restore_confirm_title">Cheres ripristinare sa còpia de seguresa?</string>
+    <string name="backup_restore_confirm_msg">S\'ischermu printzipale e sas impostatziones de como ant a èssere sostituidos. Sos trastos torrant comente ispàtzios provisòrios: toca·los pro los cunfigurare.</string>
+    <string name="backup_restore_confirm_profiles">Custu iscantzellat fintzas totu sos àteros profilos: %1$s.</string>
+    <string name="backup_restore_confirm_unlisted">Iscantzellat fintzas sos ischermos printzipales chi non sunt prus in s\'elencu de sos profilos.</string>
+    <string name="backup_restore_profiles_changed">Sos profilos tuos sunt cambiados in s\'ìnteri chi si leghiat sa còpia de seguresa, e duncas no est istadu ripristinadu nudda. Torra a importare s\'archìviu pro bìdere ite diat sostituire.</string>
+    <plurals name="backup_restore_profiles_left">
+        <item quantity="one">No est istadu possìbile iscantzellare %1$d àteru profilu. Como est bòidu: iscantzella·lu in Impostatziones ▸ Profilos.</item>
+        <item quantity="other">No est istadu possìbile iscantzellare %1$d àteros profilos. Como sunt bòidos: iscantzella·los in Impostatziones ▸ Profilos.</item>
+    </plurals>
+    <plurals name="backup_restore_pictures_left">
+        <item quantity="one">No est istadu possìbile bogare s\'isfundu de su calàsciu de sas aplicatziones de %1$d profilu iscantzelladu. Su riprìstinu imbeniente l\'at a bogare.</item>
+        <item quantity="other">No est istadu possìbile bogare sos isfundos de su calàsciu de sas aplicatziones de %1$d profilos iscantzellados. Su riprìstinu imbeniente los at a bogare.</item>
+    </plurals>
+    <string name="backup_restore_profile_settings_cleanup">No est istadu possìbile cunfirmare chi totu sas impostatziones betzas de sos profilos de s\'ischermu printzipale siant istadas bogadas. Torra a ripristinare sa còpia de seguresa pro torrare a proare.</string>
+    <string name="backup_profiles_unreadable">No est istadu possìbile lèghere sos profilos de s\'ischermu printzipale.</string>
+    <string name="backup_retry">Torra a proare</string>
+    <string name="backup_restore_confirm_ok">Riprìstina</string>
+    <string name="backup_cancel">Annulla</string>
+    <string name="backup_last_time">Ùrtima: %1$s</string>
+    <string name="backup_export_profile">Esporta su profilu «%1$s» in un\'archìviu</string>
+    <string name="backup_exported_profile">Còpia de seguresa de su profilu «%1$s» sarvada</string>
+    <string name="backup_last_time_profile">Ùrtima còpia de seguresa de «%1$s»: %2$s</string>
+    <string name="backup_export_profile_changed">Su profilu est cambiadu in antis chi sa còpia de seguresa esseret iscrita, e duncas no est istadu esportadu nudda. Torra a esportare pro sarvare su profilu chi est ativu como.</string>
+</resources>

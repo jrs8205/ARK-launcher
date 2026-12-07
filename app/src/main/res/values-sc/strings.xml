@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ARK-Launcher</string>
+    <string name="set_default_launcher">Imposta comente aviadore de aplicatziones predefinidu</string>
+    <string name="default_launcher_active">Aviadore de aplicatziones predefinidu ativu</string>
+    <string name="settings_label">Impostatziones de ARK-Launcher</string>
+</resources>

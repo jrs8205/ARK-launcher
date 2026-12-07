@@ -26,7 +26,7 @@ class AppNameTest {
 
     @Test
     fun `the name is ARK-Launcher in every language`() {
-        for (language in listOf("en", "fi", "de", "es", "fr", "pl", "pt", "ru", "sv", "tr")) {
+        for (language in listOf("en", "fi", "de", "es", "fr", "pl", "pt", "ru", "sc", "sv", "tr")) {
             assertThat(nameIn(language)).isEqualTo("ARK-Launcher")
         }
     }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_wifi">Wi-Fi</string>
+    <string name="setting_wifi_aliases">wifi,wi-fi,wlan,chene filos,rete,retes,internet</string>
+    <string name="setting_bluetooth">Bluetooth</string>
+    <string name="setting_bluetooth_aliases">bluetooth,bt,cùfia,cùfias,cufia,cufias,auricolares</string>
+    <string name="setting_network">Rete e internet</string>
+    <string name="setting_network_aliases">rete,retes,internet,mòbile,mobile,datos,sim</string>
+    <string name="setting_data">Impreu de datos</string>
+    <string name="setting_data_aliases">datos,impreu de datos,datos mòbiles,datos mobiles,tràficu,traficu</string>
+    <string name="setting_battery">Bateria</string>
+    <string name="setting_battery_aliases">bateria,energia,rispàrmiu,risparmiu,rispàrmiu de bateria,risparmiu de bateria,càrriga,carriga</string>
+    <string name="setting_display">Ischermu</string>
+    <string name="setting_display_aliases">ischermu,lughentesa,iscuru,tema iscuru,tema,isfundu</string>
+    <string name="setting_sound">Sonu</string>
+    <string name="setting_sound_aliases">sonu,sonos,volume,vibratzione,soneria,sonu de sas mutidas</string>
+    <string name="setting_apps">Aplicatziones</string>
+    <string name="setting_apps_aliases">aplicatziones,aplicatzione,apps,app,programmas</string>
+    <string name="setting_storage">Memòria</string>
+    <string name="setting_storage_aliases">memòria,memoria,archiviatzione,ispàtziu,ispatziu,discu</string>
+    <string name="setting_location">Positzione</string>
+    <string name="setting_location_aliases">positzione,localizatzione,gps</string>
+    <string name="setting_datetime">Data e ora</string>
+    <string name="setting_datetime_aliases">data,ora,rellògiu,rellogiu,fusu oràriu,fusu orariu</string>
+    <string name="setting_security">Seguresa</string>
+    <string name="setting_security_aliases">seguresa,blocu,crae,pin,imprenta,imprenta digitale</string>
+    <string name="setting_accessibility">Atzessibilidade</string>
+    <string name="setting_accessibility_aliases">atzessibilidade,a11y</string>
+    <string name="setting_language">Limbas e insertada</string>
+    <string name="setting_language_aliases">limba,limbas,tecladu,insertada</string>
+    <string name="setting_about">Informatziones de su telèfonu</string>
+    <string name="setting_about_aliases">informatziones,versione,modellu,android</string>
+    <string name="setting_systemupdate">Atualizatziones de sos programmas</string>
+    <string name="setting_systemupdate_aliases">atualizatzione,atualizatziones,atualizatzione de sistema,atualizatzione de sos programmas,atualiza,system update</string>
+    <string name="private_space_search_phrases">ispàtziu privadu|ispatziu privadu</string>
+</resources>

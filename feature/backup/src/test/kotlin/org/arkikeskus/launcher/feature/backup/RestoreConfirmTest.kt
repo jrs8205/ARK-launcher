@@ -84,7 +84,7 @@ class RestoreConfirmTest {
 
     /** A translation that lost the placeholder would warn without saying which profiles go. */
     @Test fun everyLanguageNamesTheDeletedProfiles() {
-        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sv", "tr")) {
+        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sc", "sv", "tr")) {
             val translated = resourcesIn(language)
             val text = restoreConfirmText(translated, listOf("Work", "Evening"))
             assertWithMessage(language).that(text).contains("Work, Evening")

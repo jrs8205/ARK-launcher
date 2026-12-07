@@ -45,7 +45,7 @@ class ExportTextsTest {
         val text = backupEventMessage(res, BackupEvent.ExportProfileChanged)
         assertThat(text).contains("nothing was exported")
         assertThat(BackupEvent.ExportProfileChanged.needsTimeToRead).isTrue()
-        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sv", "tr")) {
+        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sc", "sv", "tr")) {
             assertWithMessage("$language is translated")
                 .that(backupEventMessage(resourcesIn(language), BackupEvent.ExportProfileChanged)).isNotEqualTo(text)
         }
@@ -85,7 +85,7 @@ class ExportTextsTest {
 
     /** A translation that lost a placeholder would name no profile, or no time. */
     @Test fun everyLanguageNamesTheProfileAndTheTime() {
-        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sv", "tr")) {
+        for (language in listOf("de", "es", "fi", "fr", "pl", "pt", "ru", "sc", "sv", "tr")) {
             val translated = resourcesIn(language)
             assertWithMessage(language).that(exportButtonText(translated, workIsOn)).contains("Work")
             assertWithMessage(language).that(backupEventMessage(translated, BackupEvent.Exported("b.json", profile = "Work")))
@@ -100,7 +100,7 @@ class ExportTextsTest {
     }
 
     @Test fun unreadableProfilesEndsWithAFullStopInEveryLanguage() {
-        val languages = listOf("en", "de", "es", "fi", "fr", "pl", "pt", "ru", "sv", "tr")
+        val languages = listOf("en", "de", "es", "fi", "fr", "pl", "pt", "ru", "sc", "sv", "tr")
         val missingFullStop = languages.filterNot { language ->
             resourcesIn(language).getString(R.string.backup_profiles_unreadable).endsWith(".")
         }
