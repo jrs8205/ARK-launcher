@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "en")
 class DrawerFolderToHomeTest {
     private val context: Application = RuntimeEnvironment.getApplication()
-    private val wiring = DrawerWiring(context, TestScope())
+    private val wiring = DrawerWiring(context, TestScope(), settingsOnDisk = false)
     private val viewModel = wiring.viewModel()
 
     @After fun tearDown() {
