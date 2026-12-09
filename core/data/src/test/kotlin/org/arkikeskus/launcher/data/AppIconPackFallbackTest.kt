@@ -64,6 +64,14 @@ class TileActivityInfo {
         }
     }
 
+    @Implementation
+    protected fun getIcon(density: Int): Drawable =
+        object : android.graphics.drawable.AdaptiveIconDrawable(ColorDrawable(), ColorDrawable()) {
+            override fun getMonochrome(): Drawable = object : ColorDrawable(android.graphics.Color.WHITE) {
+                override fun draw(canvas: Canvas) { drawn += "themed" }
+            }
+        }
+
     companion object {
         var ownReads = 0
         var ownFailure: RuntimeException? = null
@@ -105,7 +113,7 @@ class AppIconPackFallbackTest {
         installFakeApp(context, app.packageName, app.label)
     }
 
-    private suspend fun fetch(picked: Boolean = false) {
+    private suspend fun fetch(picked: Boolean = false, pack: String = PACK, themed: Boolean = false) {
         val packs = IconPackRepository(context) { pkg ->
             val mapping = name?.let { mapOf(app.componentName.flattenToString() to it) }.orEmpty()
             IconPack(pkg, PackPackageManager.packResources, mapping)
@@ -113,7 +121,7 @@ class AppIconPackFallbackTest {
         val source = LauncherAppsSource(context, packs, Provider<ImageLoader> { error("unused") },
             AppLabelCache(InMemoryAppLabelStore()), FakeProfileSystem(emptyList()))
         val request = if (picked) IconRequest(app.copy(customIcon = CustomIcon.FromPack(PACK, name!!)))
-            else IconRequest(app, iconPack = PACK)
+            else IconRequest(app, iconPack = pack, themed = themed)
         assertThat(AppIconFetcher(request, source, CustomIconSource(context, packs)).fetch()).isNotNull()
     }
 
@@ -141,6 +149,13 @@ class AppIconPackFallbackTest {
     @Test fun pickedDrawableRecovers() = runTest { recovers(true) }
     @Test fun exhaustedMappedDrawableUsesOwnIconOnce() = runTest { exhausts(false) }
     @Test fun exhaustedPickedDrawableUsesOwnIconOnce() = runTest { exhausts(true) }
+
+    @Test fun onlyAnEmptyPackChoiceThemesAnUnmappedApp() = runTest {
+        name = null
+        fetch(themed = true)
+        fetch(pack = "", themed = true)
+        assertThat(TileActivityInfo.drawn).containsExactly("app", "themed").inOrder()
+    }
 
     @Test fun absentMappingOrUnshippedDrawableUsesOwnIconImmediately() = runTest {
         name = null
