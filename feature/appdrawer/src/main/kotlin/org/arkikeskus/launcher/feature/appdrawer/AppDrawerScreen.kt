@@ -810,7 +810,7 @@ private fun AppDrawerContent(
                 )
             }
             val entries = remember(folders, apps, mixFolders) { drawerEntries(folders, apps, mixFolders) }
-            val hasTopCard = frequentApps.isNotEmpty() && !fieldAtBottom
+            val hasTopCard = frequentApps.isNotEmpty() && !searchAtBottom
             DisposableEffect(gridState, hasTopCard) {
                 // Keep the absolute top on insertion, before the grid measures with its old app key.
                 // A reader partway down keeps the grid's ordinary keyed scroll anchor.
@@ -954,9 +954,9 @@ private fun AppDrawerContent(
                     userScrollEnabled = !dragController.isDragging,
                 ) { tab ->
                     when (tab) {
-                        DrawerTab.Personal -> if (fieldAtBottom) {
+                        DrawerTab.Personal -> if (searchAtBottom) {
                             PersonalGridWithFrequentCard(
-                                searchFocus = searchFocus,
+                                searchFocus = searchFocus.takeIf { showSearch },
                                 minimumGridHeight = 8.dp + maxOf(48.dp, drawerIconSize) + 8.dp,
                                 grid = { DrawerGrid(gridState, 0.dp, idleContent) },
                                 card = {
@@ -1021,15 +1021,18 @@ private fun AppDrawerContent(
  * including its padding, before giving any of the Personal page to the optional card. */
 @Composable
 private fun PersonalGridWithFrequentCard(
-    searchFocus: FocusRequester,
+    searchFocus: FocusRequester?,
     minimumGridHeight: Dp,
     grid: @Composable () -> Unit,
     card: @Composable () -> Unit,
 ) {
     var cardVisible by remember { mutableStateOf(false) }
     var cardHasFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(cardVisible, cardHasFocus) {
-        if (!cardVisible && cardHasFocus) searchFocus.requestFocus()
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(cardVisible, cardHasFocus, searchFocus) {
+        if (!cardVisible && cardHasFocus) {
+            if (searchFocus != null) searchFocus.requestFocus() else focusManager.clearFocus()
+        }
     }
     Layout(content = {
         Box { grid() }

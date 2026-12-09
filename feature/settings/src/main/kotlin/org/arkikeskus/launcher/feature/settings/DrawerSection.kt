@@ -109,8 +109,7 @@ internal fun DrawerRows(
             stringResource(R.string.settings_drawer_search_bottom_desc),
             s.drawerSearchAtBottom,
             actions::setDrawerSearchAtBottom,
-            // Nothing to move while the field is off.
-            enabled = s.showDrawerSearch,
+            enabled = s.showDrawerSearch || s.showFrequentApps,
         )
     }
     ContactsSearchRow(s, actions)

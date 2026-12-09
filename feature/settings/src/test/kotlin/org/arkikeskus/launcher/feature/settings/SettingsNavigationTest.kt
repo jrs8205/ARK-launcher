@@ -13,6 +13,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -122,6 +126,20 @@ class SettingsNavigationTest {
             .assertIsDisplayed()
         assertThat(tags("category-")).isEmpty()
         assertThat(tags("setting-")).containsExactlyElementsIn(listOf("D1", "D2", "D3", "D4", "D5", "D6").map(::settingTag)).inOrder()
+    }
+
+    @Test fun eitherTheSearchFieldOrTheFrequentCardEnablesTheirPositionSwitch() {
+        val settings = androidx.compose.runtime.mutableStateOf(LauncherSettings())
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                DrawerRows(settings.value, SettingsLists(), recorded.actions, BlurAvailability.AVAILABLE) {}
+            }
+        }
+        val row = compose.onNode(isToggleable() and hasAnyAncestor(hasTestTag(settingTag("A23"))), useUnmergedTree = true)
+        for (search in listOf(false, true)) for (frequent in listOf(false, true)) {
+            compose.runOnIdle { settings.value = settings.value.copy(showDrawerSearch = search, showFrequentApps = frequent) }
+            if (search || frequent) row.assertIsEnabled() else row.assertIsNotEnabled()
+        }
     }
 
     private fun assertOnPageNamed(title: Int) {

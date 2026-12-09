@@ -680,6 +680,33 @@ class AppDrawerScreenTest {
         settle()
     }
 
+    @Test fun bottomCardWithoutSearchReleasesFocusWhenTheWindowShrinks() {
+        whileTheMainLooperTurns { wiring.settingsRepository.setShowDrawerSearch(false) }
+        showWithAMostUsedApp(searchAtBottom = true, height = 400.dp)
+        compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG).assertDoesNotExist()
+        val card = compose.onNodeWithTag(DRAWER_FREQUENT_TAG)
+        assertThat(card.fetchSemanticsNode().boundsInRoot.top)
+            .isGreaterThan(compose.onNodeWithText(mapsApp).fetchSemanticsNode().boundsInRoot.top)
+        val cardApp = compose.onNode(androidx.compose.ui.test.hasAnyAncestor(hasTestTag(DRAWER_FREQUENT_TAG))
+            and androidx.compose.ui.test.hasText(mailApp))
+        cardApp.requestFocus()
+        cardApp.assertIsFocused()
+        compose.runOnIdle { windowHeight.value = 100.dp }
+        settle()
+        card.assertIsNotDisplayed()
+        compose.onNode(androidx.compose.ui.test.isFocused() and
+            androidx.compose.ui.test.hasAnyAncestor(hasTestTag(DRAWER_FREQUENT_TAG))).assertDoesNotExist()
+        val focusedGridApp = androidx.compose.ui.test.isFocused() and
+            androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasScrollAction())
+        if (compose.onAllNodes(focusedGridApp).fetchSemanticsNodes().isEmpty()) {
+            compose.onRoot().performKeyInput { pressKey(Key.Tab) }
+        }
+        compose.onNode(focusedGridApp).assertIsDisplayed()
+        compose.onRoot().performKeyInput { pressKey(Key.Enter) }
+        settle()
+        assertThat(closeCalls).isEqualTo(1)
+    }
+
     private fun showLongGrid(open: Boolean, opensAtTop: Boolean, frequentEnabled: Boolean = false) {
         repeat(36) { n -> installFakeApp(context, "com.tile" + n.toString().padStart(2, '0'), "Tile $n") }
         whileTheMainLooperTurns {

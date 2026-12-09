@@ -112,8 +112,8 @@
     <string name="settings_permission_phone">Istadu de su telèfonu</string>
     <string name="settings_permission_location">Positzione</string>
     <string name="settings_drawer_search">Ammustra sa chirca</string>
-    <string name="settings_drawer_search_bottom">Campu de chirca in bassu</string>
-    <string name="settings_drawer_search_bottom_desc">A tiru de su pòddighe mannu. Sas aplicatziones prus impreadas istant in cussu casu deretu subra.</string>
+    <string name="settings_drawer_search_bottom">Chirca e aplicatziones prus impreadas in bassu</string>
+    <string name="settings_drawer_search_bottom_desc">A tiru de su pòddighe mannu. Cando si mustrant totu e duas, sas aplicatziones prus impreadas sunt deretu subra de su campu de chirca.</string>
     <string name="settings_hide_private_space">Cua s\'Ispàtziu privadu cando est blocadu</string>
     <string name="settings_hide_private_space_desc">Cando est blocadu, s\'ischeda Privadu no est ammustrada. Iscrie «Ispàtziu privadu» in sa chirca de su calàsciu de sas aplicatziones pro l\'abèrrere.</string>
     <string name="settings_hide_private_space_needs_search">Bisòngiat su campu de chirca de su calàsciu de sas aplicatziones: un\'Ispàtziu privadu cuadu s\'aberit dae cue.</string>
