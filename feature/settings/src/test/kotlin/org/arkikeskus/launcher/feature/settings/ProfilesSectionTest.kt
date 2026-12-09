@@ -262,7 +262,7 @@ class ProfilesSectionTest {
         "A25" to listOf("search_hidden_apps"),
         "H5" to listOf("show_home_folder_names"), "A5" to listOf("show_drawer_folder_names"), "H6" to listOf("folder_columns"),
         "F1" to listOf("folder_show_labels"), "F2" to listOf("folder_icon_scale"), "F3" to listOf("folder_spacing"),
-        "F4" to listOf("folder_background_color"), "F5" to listOf("folder_background_opacity"),
+        "F4" to listOf("folder_background_color"), "F5" to listOf("folder_background_opacity"), "F6" to listOf("folder_label_color"),
         "A18" to listOf("drawer_folders"), "A19" to listOf("drawer_folders"), "A20" to listOf("sort_drawer_folders"),
         "A21" to listOf("mix_drawer_folders"),
         "H18" to listOf("show_weather"), "C1" to listOf("smartspace_background_color"),

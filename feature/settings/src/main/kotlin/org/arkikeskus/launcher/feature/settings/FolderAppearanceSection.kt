@@ -82,6 +82,9 @@ internal fun FolderAppearanceRows(s: LauncherSettings, actions: SettingsActions)
             valueText = percentText,
         )
     }
+    SettingRow("F6") {
+        LabelColorRow(s.folderLabelColor, explainWallpaper = false, title = R.string.settings_folder_label_color, onPick = actions::setFolderLabelColor)
+    }
 }
 
 /** The app drawer's own folders: the list of them, a new one, and their order among themselves and the apps. */

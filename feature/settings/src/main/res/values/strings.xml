@@ -330,4 +330,5 @@
     <string name="settings_profile_editing">Editing profile: %1$s</string>
     <string name="settings_profile_row_mark">Set separately for each profile</string>
     <string name="settings_drawer_open_haptic">Vibrate when the app drawer opens</string>
+    <string name="settings_folder_label_color">Label colour in folders</string>
 </resources>

@@ -51,7 +51,7 @@ internal object SettingsTypes {
 
     /** Colours: an ARGB value arrives as the signed Int's number or as its unsigned form, and wraps. */
     private val COLOURS = setOf(
-        "app_label_color", "drawer_background_color", "drawer_label_color", "folder_background_color",
+        "app_label_color", "drawer_background_color", "drawer_label_color", "folder_background_color", "folder_label_color",
         "smartspace_background_color", "chameleon_last_argb", "home_wallpaper_argb", "automatic_home_labels",
     )
 

@@ -54,6 +54,7 @@ internal interface SettingsActions {
     fun setDockBackgroundOpacity(value: Float)
     fun setDockBottomSpacing(value: Int)
     fun setDrawerOpenHaptic(value: Boolean)
+    fun setFolderLabelColor(value: Int?)
     fun setDrawerBackgroundOpacity(value: Float)
     fun setShowPageIndicator(value: Boolean)
     fun setHomePageMarker(value: String)

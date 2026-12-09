@@ -64,6 +64,23 @@ class FolderCardStyleTest {
     private fun gridHeight() = compose.onNodeWithTag("folderGrid").fetchSemanticsNode().size.height
     private fun iconHeight() = compose.onNodeWithContentDescription("App 1").fetchSemanticsNode().size.height
 
+    private fun memberColor(name: String): androidx.compose.ui.graphics.Color {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val node = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return layouts.single().layoutInput.style.color
+    }
+
+    @Test fun memberColourCanBeSetAndClearedOnATranslucentCard() {
+        style = FolderStyle(backgroundOpacity = 0.4f)
+        show()
+        val initial = memberColor("App 1")
+        style = style.copy(labelColor = android.graphics.Color.MAGENTA)
+        assertThat(memberColor("App 1")).isEqualTo(Color.Magenta)
+        style = style.copy(labelColor = null)
+        assertThat(memberColor("App 1")).isEqualTo(initial)
+    }
+
     @Test fun withoutAppNamesTheIconsStayAndStillOpenTheirApps() {
         show()
         compose.onNodeWithText("App 1").assertExists()

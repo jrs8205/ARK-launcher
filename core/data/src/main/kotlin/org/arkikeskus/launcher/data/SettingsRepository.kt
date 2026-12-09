@@ -118,6 +118,7 @@ class SettingsRepository @Inject constructor(
             dockBackgroundOpacity = (p[Keys.DOCK_OPACITY] ?: 0.35f).coerceIn(0f, 1f),
             dockBottomSpacing = (p[Keys.DOCK_BOTTOM_SPACING] ?: 0).coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING),
             drawerOpenHaptic = p[Keys.DRAWER_OPEN_HAPTIC] ?: false,
+            folderLabelColor = p[Keys.FOLDER_LABEL_COLOR],
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
             showPageIndicator = p[Keys.SHOW_PAGE_INDICATOR] ?: true,
             homePageMarker = (p[Keys.HOME_PAGE_MARKER] ?: LauncherSettings.MARKER_RING)
@@ -645,6 +646,9 @@ class SettingsRepository @Inject constructor(
     suspend fun setDockBottomSpacing(value: Int) =
         edit { it[Keys.DOCK_BOTTOM_SPACING] = value.coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING) }
     suspend fun setDrawerOpenHaptic(value: Boolean) = edit { it[Keys.DRAWER_OPEN_HAPTIC] = value }
+    suspend fun setFolderLabelColor(value: Int?) = edit {
+        if (value == null) it.remove(Keys.FOLDER_LABEL_COLOR) else it[Keys.FOLDER_LABEL_COLOR] = value
+    }
     suspend fun setDrawerBackgroundOpacity(value: Float) = edit { it[Keys.DRAWER_OPACITY] = value.coerceIn(0f, 1f) }
     suspend fun setShowPageIndicator(value: Boolean) = edit { it[Keys.SHOW_PAGE_INDICATOR] = value }
     /** Home-page marker style of the page dots (see LauncherSettings.MARKER_*). */
@@ -1117,6 +1121,7 @@ class SettingsRepository @Inject constructor(
         val DOCK_OPACITY = floatPreferencesKey("dock_opacity")
         val DOCK_BOTTOM_SPACING = intPreferencesKey("dock_bottom_spacing")
         val DRAWER_OPEN_HAPTIC = booleanPreferencesKey("drawer_open_haptic")
+        val FOLDER_LABEL_COLOR = intPreferencesKey("folder_label_color")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
         val SHOW_PAGE_INDICATOR = booleanPreferencesKey("show_page_indicator")
         val HOME_PAGE_MARKER = stringPreferencesKey("home_page_marker")
@@ -1265,6 +1270,7 @@ class SettingsRepository @Inject constructor(
             "smartspace_background_opacity", "smartspace_text_scale", "home_glass_opacity",
         )
         val INT_KEYS = setOf(
+            "folder_label_color",
             "automatic_home_labels",
             "dock_columns", "dock_bottom_spacing", "home_columns", "home_rows", "drawer_columns", "app_label_color",
             "home_page", "home_page_count", "folder_columns", "drawer_background_color", "drawer_label_color",

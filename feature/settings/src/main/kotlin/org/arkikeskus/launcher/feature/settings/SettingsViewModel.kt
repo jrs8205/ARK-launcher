@@ -222,6 +222,7 @@ internal class SettingsViewModel @Inject constructor(
     override fun setDockBackgroundOpacity(value: Float) = update { repository.setDockBackgroundOpacity(value) }
     override fun setDockBottomSpacing(value: Int) = update { repository.setDockBottomSpacing(value) }
     override fun setDrawerOpenHaptic(value: Boolean) = update { repository.setDrawerOpenHaptic(value) }
+    override fun setFolderLabelColor(value: Int?) = update { repository.setFolderLabelColor(value) }
     override fun setDrawerBackgroundOpacity(value: Float) = update { repository.setDrawerBackgroundOpacity(value) }
     override fun setShowPageIndicator(value: Boolean) = update { repository.setShowPageIndicator(value) }
     override fun setHomePageMarker(value: String) = update { repository.setHomePageMarker(value) }

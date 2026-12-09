@@ -330,4 +330,5 @@
     <string name="settings_profile_editing">Profil wird bearbeitet: %1$s</string>
     <string name="settings_profile_row_mark">Für jedes Profil einzeln festgelegt</string>
     <string name="settings_drawer_open_haptic">Beim Öffnen des App-Drawers vibrieren</string>
+    <string name="settings_folder_label_color">Beschriftungsfarbe in Ordnern</string>
 </resources>

@@ -551,6 +551,7 @@ fun AppDrawerScreen(
             folder = openFolder,
             candidateApps = edited.folderCandidates,
             columns = edited.folderColumns,
+            labelColor = edited.folderStyle.labelColor,
             badges = badges,
             badgeShowCount = edited.notificationDotCount,
             badgeScale = edited.notificationDotScale,
@@ -1434,7 +1435,7 @@ internal fun DrawerFolderCard(
                         val placed = remember(app.key) { Ref<LayoutCoordinates>() }
                         AppIcon(
                             appItem = app,
-                            labelColor = palette.text,
+                            labelColor = style.labelColor?.let(::Color) ?: palette.text,
                             iconSize = iconSize,
                             showLabel = style.showLabels,
                             reserveLabelLines = true,
@@ -1477,6 +1478,7 @@ internal fun DrawerFolderMembers(
     badgeScale: Float,
     onAppClick: (AppItem) -> Unit,
     onRemoveApp: (AppItem) -> Unit,
+    labelColor: Int? = null,
 ) {
     // Every row is one height (a name's lines are reserved whether it wraps or not) and the grid is three
     // of them tall at most, whatever the text size: it never ends between an icon and its name.
@@ -1502,7 +1504,7 @@ internal fun DrawerFolderMembers(
         items(items = apps, key = { it.key }) { app ->
             AppIcon(
                 appItem = app,
-                labelColor = MaterialTheme.colorScheme.onSurface,
+                labelColor = labelColor?.let(::Color) ?: MaterialTheme.colorScheme.onSurface,
                 iconSize = iconSize,
                 showLabel = true,
                 reserveLabelLines = true,
@@ -1541,6 +1543,7 @@ private fun LayoutCoordinates.boundsInRootOf(host: View): Rect {
 private fun DrawerFolderSheet(
     folder: DrawerFolderUi,
     candidateApps: List<AppItem>,
+    labelColor: Int?,
     /** Icons per row of the member grid (Settings > Folders > Folder columns). */
     columns: Int,
     badges: Map<String, Int>,
@@ -1595,7 +1598,7 @@ private fun DrawerFolderSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                DrawerFolderMembers(folder.apps, columns, badges, badgeShowCount, badgeScale, onAppClick, onRemoveApp)
+                DrawerFolderMembers(folder.apps, columns, badges, badgeShowCount, badgeScale, onAppClick, onRemoveApp, labelColor)
             }
             Spacer(Modifier.height(12.dp))
             // What fills and orders the folder on one line, what removes it on a line of its own, as in a home

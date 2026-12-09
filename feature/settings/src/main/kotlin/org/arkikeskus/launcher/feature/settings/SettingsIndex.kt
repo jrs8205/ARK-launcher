@@ -178,6 +178,7 @@ internal object SettingsIndex {
             row("F3", c, R.string.settings_folder_spacing)
             row("F4", c, R.string.settings_folder_color)
             row("F5", c, R.string.settings_folder_opacity)
+            row("F6", c, R.string.settings_folder_label_color)
             row("A18", c, R.string.settings_drawer_folders)
             row("A19", c, R.string.settings_new_drawer_folder, R.string.settings_new_drawer_folder_desc)
             row("A20", c, R.string.settings_sort_drawer_folders, R.string.settings_sort_drawer_folders_desc)
@@ -326,7 +327,7 @@ private val PER_PROFILE_ROWS: Set<String> = setOf(
     "H1", "H2", "H3", "H4", "H7", "H8", "H9", "H10", "H13",
     "D1", "D2", "D3", "D4", "D5",
     "A1", "A2", "A3", "A4", "A6", "A23", "A7", "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15", "A16",
-    "H5", "A5", "H6", "F1", "F2", "F3", "F4", "F5", "A18", "A19", "A20", "A21",
+    "H5", "A5", "H6", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21",
     "C1", "C2", "C3", "C4", "C5", "H16", "H17",
     "I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8",
     "G4",

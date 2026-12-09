@@ -229,6 +229,7 @@ data class LauncherSettings(
     /** The home profile these settings are of: the one that is on (`HomeProfile.id`). */
     val homeProfileId: Long = HomeProfile.FIRST_ID,
     val drawerOpenHaptic: Boolean = false,
+    val folderLabelColor: Int? = null,
 ) {
     companion object {
         const val COUNT_NUMBER = "number"

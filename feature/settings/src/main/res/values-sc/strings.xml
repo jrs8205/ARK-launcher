@@ -330,4 +330,5 @@
     <string name="settings_profile_editing">Profilu in modìfica: %1$s</string>
     <string name="settings_profile_row_mark">Impostadu a parte pro cada profilu</string>
     <string name="settings_drawer_open_haptic">Vibra cando s\'aberit su calàsciu de sas aplicatziones</string>
+    <string name="settings_folder_label_color">Colore de sos nùmenes in sas cartellas</string>
 </resources>

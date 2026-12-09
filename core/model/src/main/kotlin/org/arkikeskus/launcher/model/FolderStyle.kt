@@ -13,6 +13,7 @@ data class FolderStyle(
     val spacing: Float = 1f,
     val backgroundColor: Int? = null,
     val backgroundOpacity: Float = 1f,
+    val labelColor: Int? = null,
 )
 
 /** The open folder's look as the settings have it. */
@@ -22,6 +23,7 @@ fun LauncherSettings.folderStyle(): FolderStyle = FolderStyle(
     spacing = folderSpacing,
     backgroundColor = folderBackgroundColor,
     backgroundOpacity = folderBackgroundOpacity,
+    labelColor = folderLabelColor,
 )
 
 /** The relative luminance (0 = black, 1 = white) of an ARGB colour; its alpha is not part of it. */

@@ -579,7 +579,7 @@ internal fun FolderCard(
                         items(items = shown, key = { it.key }) { app ->
                             AppIcon(
                                 appItem = app,
-                                labelColor = cardColors.content,
+                                labelColor = style.labelColor?.let(::Color) ?: cardColors.content,
                                 iconSize = iconSize,
                                 showLabel = style.showLabels,
                                 maxLabelLines = 2,

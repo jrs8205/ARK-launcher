@@ -262,9 +262,13 @@ internal fun IconPackPicker(
     )
 }
 
-/** The automatic chip and the fixed swatches, shared by the two label colour rows. */
+/** The automatic chip and fixed swatches used for app names. */
 @Composable
-internal fun LabelColorRow(selected: Int?, explainWallpaper: Boolean = true, onPick: (Int?) -> Unit) {
+internal fun LabelColorRow(
+    selected: Int?, explainWallpaper: Boolean = true,
+    @androidx.annotation.StringRes title: Int = R.string.settings_label_color,
+    onPick: (Int?) -> Unit,
+) {
     val p = LocalExpressivePalette.current
     Surface(
         color = p.surfaceHi,
@@ -273,7 +277,7 @@ internal fun LabelColorRow(selected: Int?, explainWallpaper: Boolean = true, onP
         modifier = Modifier.fillMaxWidth().padding(bottom = expressiveCardGap()),
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            RowLabel(stringResource(R.string.settings_label_color))
+            RowLabel(stringResource(title))
             Spacer(Modifier.height(14.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

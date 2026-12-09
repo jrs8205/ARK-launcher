@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.arkikeskus.launcher.designsystem.theme.LauncherTheme
@@ -42,6 +43,8 @@ class DrawerFolderCardRowsTest {
     private fun folderOf(names: List<String>) =
         DrawerFolderUi(id = 1, name = "Tools", apps = names.mapIndexed { i, name -> AppItem("com.app$i", "Main", user, 0L, name) })
 
+    private val style = androidx.compose.runtime.mutableStateOf(FolderStyle())
+
     private fun show(folder: DrawerFolderUi, labelLines: Int = 1) {
         compose.setContent {
             LauncherTheme {
@@ -51,7 +54,7 @@ class DrawerFolderCardRowsTest {
                             folder = folder,
                             bounds = Rect(left = 20f, top = 40f, right = 100f, bottom = 120f),
                             columns = 4,
-                            style = FolderStyle(),
+                            style = style.value,
                             badges = emptyMap(),
                             badgeShowCount = false,
                             badgeScale = 1f,
@@ -80,6 +83,36 @@ class DrawerFolderCardRowsTest {
         }
         val list = compose.onNodeWithTag(DRAWER_FOLDER_ROWS_TAG).fetchSemanticsNode().boundsInRoot
         assertWithMessage("the list's end against its last row's").that(list.bottom).isWithin(2f).of(shown.maxOf { it.boundsInRoot.bottom })
+    }
+
+    private fun memberColor(name: String): androidx.compose.ui.graphics.Color {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val node = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return layouts.single().layoutInput.style.color
+    }
+
+    @Test fun cardMemberColourCanBeSetAndCleared() {
+        show(folderOf(listOf("Mail")))
+        val initial = memberColor("Mail")
+        style.value = FolderStyle(labelColor = android.graphics.Color.MAGENTA)
+        assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
+        style.value = FolderStyle()
+        assertThat(memberColor("Mail")).isEqualTo(initial)
+    }
+
+    @Test fun editorMembersUseTheFolderColour() {
+        compose.setContent {
+            LauncherTheme {
+                DrawerFolderMembers(folderOf(listOf("Mail")).apps, 4, emptyMap(), false, 1f, {}, {},
+                    labelColor = style.value.labelColor)
+            }
+        }
+        val initial = memberColor("Mail")
+        style.value = FolderStyle(labelColor = android.graphics.Color.MAGENTA)
+        assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
+        style.value = FolderStyle()
+        assertThat(memberColor("Mail")).isEqualTo(initial)
     }
 
     @Test fun aFullFolderShowsWholeRows() {
