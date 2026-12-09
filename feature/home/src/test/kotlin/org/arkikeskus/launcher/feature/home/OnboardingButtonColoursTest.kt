@@ -1,6 +1,12 @@
 package org.arkikeskus.launcher.feature.home
 
 import androidx.activity.ComponentActivity
+import android.provider.Settings
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import org.robolectric.Shadows.shadowOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -28,6 +34,40 @@ class OnboardingButtonColoursTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val yellow = basePalette(PaletteSeed.Hue(46f, 1f), dark = true)
+
+    private var finishes = 0
+
+    private fun showIntro() = compose.setContent {
+        LauncherTheme { OnboardingFlow(onFinish = { finishes++ }, onContactsGranted = {}, onPhoneGranted = {}) }
+    }
+
+    private fun pressWithMove(label: String) = compose.onNodeWithText(label).performTouchInput {
+        down(center)
+        moveBy(Offset(2f, 0f))
+        up()
+    }
+
+    @Test fun nextTakesAPressWithASmallMove() {
+        showIntro()
+        pressWithMove("Next")
+        compose.onNodeWithText("Gestures").assertExists()
+    }
+
+    @Test fun skipTakesAPressWithASmallMove() {
+        showIntro()
+        pressWithMove("Skip")
+        compose.runOnIdle { assertThat(finishes).isEqualTo(1) }
+    }
+
+    @Test fun permissionRowTakesAPressWithASmallMove() {
+        showIntro()
+        repeat(2) { compose.onNodeWithText("Next").performClick() }
+        pressWithMove("Notification access")
+        compose.runOnIdle {
+            assertThat(shadowOf(compose.activity).nextStartedActivity?.action)
+                .isEqualTo(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        }
+    }
 
     private fun colourOf(label: String): Color {
         val node = compose.onAllNodesWithText(label, useUnmergedTree = true).onFirst().fetchSemanticsNode()

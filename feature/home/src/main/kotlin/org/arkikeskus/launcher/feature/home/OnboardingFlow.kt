@@ -20,7 +20,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,20 +103,13 @@ fun OnboardingFlow(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AURORA_BASE)
-            // The intro covers a LIVE home screen — swallow every touch that no child claims so
-            // nothing falls through to the dock/workspace below (user-found bug: dock apps opened
-            // through the intro's empty areas).
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                        if (event.changes.none { it.pressed }) break
-                    }
-                }
-            },
+            .background(AURORA_BASE),
     ) {
+        // A hit on empty space belongs to this background; controls are siblings above it and
+        // their moves never pass through it. The home screen beneath is outside both hit paths.
+        Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent() }
+        })
         AuroraBackground()
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(

@@ -34,6 +34,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -77,6 +82,75 @@ class HomeOfActiveProfileTest {
     @get:Rule val compose = createComposeRule()
 
     private fun loaded(profile: Long) = HomeUiState(loaded = true, homeProfileId = profile)
+
+    @org.robolectric.annotation.Implements(className = "android.app.StatusBarManager", isInAndroidSdk = false)
+    class Shade {
+        @org.robolectric.annotation.Implementation fun expandNotificationsPanel() { opens++ }
+        companion object { var opens = 0 }
+    }
+
+    @Config(shadows = [Shade::class], qualifiers = "en-w400dp-h720dp")
+    @Test fun introControlsAndEmptySpaceKeepTouchesOffTheRealHome() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        whileTheMainLooperTurns {
+            wiring.settingsRepository.setFirstRunFresh(true)
+            wiring.settingsRepository.setDefaultLayoutSeeded()
+        }
+        val vm = wiring.firstStartHomeViewModel()
+        val glow = ChargeGlowViewModel(BatteryMonitor(context))
+        val drag = HomeDragController()
+        val settings = LauncherSettings(dockDrawerButton = org.arkikeskus.launcher.model.DockDrawerButton.END,
+            swipeUpForDrawer = true, swipeDownForNotifications = true, defaultReminderDismissed = true)
+        val frame = loaded(1).copy(settings = settings, pageCount = 2,
+            entries = listOf(PlacedFolder(21, "Covered folder", emptyList(), 0, 0, 0)))
+        val present = mutableStateOf(true)
+        var drawerActions = 0
+        try {
+            whileTheMainLooperTurns { vm.showOnboarding.first { it } }
+            compose.setContent {
+                if (present.value) HomeScreen(frame, viewModel = vm, chargeGlow = glow, dragController = drag,
+                    onOpenDrawer = { drawerActions++ }, onDrawerDrag = { drawerActions++ },
+                    onDrawerSettle = { drawerActions++ }, onOpenSettings = {}, onManageProfiles = {})
+            }
+            val root = compose.onRoot()
+            val apps = compose.onNodeWithContentDescription("Apps", useUnmergedTree = true)
+            val dock = apps.fetchSemanticsNode().boundsInRoot.center
+            val next = compose.onNodeWithText("Next").fetchSemanticsNode().boundsInRoot.center
+            val folder = compose.onNodeWithText("Covered folder", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+            Shade.opens = 0
+            fun checkHome() {
+                compose.waitForIdle()
+                assertThat(drawerActions).isEqualTo(0)
+                assertThat(Shade.opens).isEqualTo(0)
+                assertThat(drag.currentPage).isEqualTo(0)
+                assertThat(drag.isDragging).isFalse()
+                compose.onNodeWithTag("folderCard").assertDoesNotExist()
+                compose.onNodeWithText("Wallpaper").assertDoesNotExist()
+                compose.onNodeWithText("App info").assertDoesNotExist()
+            }
+            for (point in listOf(folder, dock, next)) {
+                root.performTouchInput { swipe(point, point - Offset(0f, 160f)) }
+                checkHome()
+                root.performTouchInput { swipe(point, point + Offset(0f, 140f)) }
+                checkHome()
+                root.performTouchInput { swipe(point, point - Offset(220f, 0f)) }
+                checkHome()
+                root.performTouchInput { longClick(point) }
+                checkHome()
+                root.performTouchInput { click(point) }
+                checkHome()
+            }
+            compose.onNodeWithText("Skip").performClick()
+            root.performTouchInput { click(dock) }
+            assertThat(drawerActions).isEqualTo(1)
+        } finally {
+            present.value = false
+            compose.waitForIdle()
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
 
     @Test fun onlyAnInPlaceSwitchKeepsThePreviousWholeFrameWhileTheTargetLoads() {
         val first = loaded(1)
