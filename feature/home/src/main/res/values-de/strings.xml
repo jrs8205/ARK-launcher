@@ -77,7 +77,7 @@
     <string name="onboarding_grant_all">Alle zulassen</string>
     <string name="onboarding_grant">Zulassen</string>
     <string name="onboarding_granted">Zugelassen</string>
-    <string name="home_remove">Vom Startbildschirm entfernen</string>
+    <string name="home_remove">Entfernen</string>
     <string name="drag_remove">Entfernen</string>
     <string name="home_add">Zum Startbildschirm hinzufügen</string>
     <string name="home_add_to_dock">Zum Dock hinzufügen</string>

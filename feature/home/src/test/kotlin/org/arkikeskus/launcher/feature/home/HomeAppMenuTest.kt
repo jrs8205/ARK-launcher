@@ -60,6 +60,12 @@ class HomeAppMenuTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("App info").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test @Config(qualifiers = "de")
+    fun germanHomeRemovalFitsTheMenu() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        assertThat(context.getString(R.string.home_remove)).isEqualTo("Entfernen")
+    }
+
     @Test fun anUnlockedHomeAppHasItsFourRows() {
         show(locked = false)
 
