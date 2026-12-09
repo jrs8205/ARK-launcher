@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -48,6 +49,21 @@ class LauncherAppsSourcePackageEventsTest {
     /** The callback is registered while the app list is collected (for the process lifetime in the app). */
     private fun TestScope.collectApps() {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { source.appsFlow().collect {} }
+    }
+
+    @Test fun oneAvailabilityCallbackInvalidatesBothCachedPacks() = runTest {
+        val reads = mutableListOf<String>()
+        val packs = IconPackRepository(context) { pkg -> reads += pkg; null }
+        val watched = LauncherAppsSource(context, packs, Provider<ImageLoader> { error("unused") }, labels, profiles)
+        val names = arrayOf("pack.first", "pack.second")
+        names.forEach(packs::get)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { watched.appsFlow().collect {} }
+        runCurrent()
+        val registered: List<android.util.Pair<LauncherApps.Callback, Handler>> =
+            ReflectionHelpers.getStaticField(ShadowLauncherApps::class.java, "callbacks")
+        registered.single().let { it.first.onPackagesAvailable(names, android.os.Process.myUserHandle(), true) }
+        names.forEach(packs::get)
+        assertThat(reads).containsExactly("pack.first", "pack.second", "pack.first", "pack.second").inOrder()
     }
 
     @Test fun removalsOfMoreAppsThanABufferWouldHoldAllReachABusyCollector() = runTest {

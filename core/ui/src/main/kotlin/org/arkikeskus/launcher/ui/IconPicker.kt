@@ -200,10 +200,11 @@ private fun PackIcons(pack: IconPackChoice, app: AppItem?, onPick: (CustomIcon?)
     val choices = LocalIconChoices.current ?: return
     val background = LocalBackgroundDispatcher.current
     var query by remember { mutableStateOf("") }
-    val icons by produceState<List<String>?>(null, pack) {
+    val epoch = org.arkikeskus.launcher.ui.component.LocalIconEpochs.current.of(pack.packageName)
+    val icons by produceState<List<String>?>(null, pack, epoch) {
         value = withContext(background) { choices.icons(pack.packageName) }
     }
-    val suggested by produceState<String?>(null, pack, app) {
+    val suggested by produceState<String?>(null, pack, app, epoch) {
         value = app?.let { withContext(background) { choices.suggestion(pack.packageName, it) } }
     }
     OutlinedTextField(

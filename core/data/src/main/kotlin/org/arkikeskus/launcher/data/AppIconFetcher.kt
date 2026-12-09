@@ -3,6 +3,7 @@ package org.arkikeskus.launcher.data
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.Log
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
@@ -10,7 +11,9 @@ import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.model.IconRequest
 
@@ -27,17 +30,62 @@ class AppIconFetcher(
     private val custom: CustomIconSource,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
-        // An icon the user picked for the app wins; if its pack or file is gone, the app's own shows.
-        val drawable = data.app.customIcon?.let { custom.drawable(it, data.shape) }
-            ?: source.loadIcon(data.app, data.themed, data.dark, data.iconPack, data.themeAll, data.shape)
-            ?: return@withContext null
-        iconResult(drawable)
+        resolveIconWithRetries(
+            appKey = data.app.key,
+            preferred = {
+                data.app.customIcon?.let { custom.loadDrawable(it, data.shape) }
+                    ?: source.loadPackIcon(data.app, data.iconPack)
+            },
+            own = {
+                source.loadOwnIcon(data.app, data.themed && data.iconPack.isBlank(), data.dark, data.themeAll, data.shape)
+            },
+            fallback = source::defaultAppIcon,
+        )
     }
 
     class Factory(private val source: LauncherAppsSource, private val custom: CustomIconSource) : Fetcher.Factory<IconRequest> {
         override fun create(data: IconRequest, options: Options, imageLoader: ImageLoader): Fetcher =
             AppIconFetcher(data, source, custom)
     }
+}
+
+private val ICON_RETRY_DELAYS = longArrayOf(150, 400, 1000)
+
+internal suspend fun resolveIconWithRetries(
+    appKey: String,
+    preferred: () -> Drawable?,
+    own: () -> Drawable?,
+    fallback: () -> Drawable,
+): FetchResult {
+    var lastFailure: Throwable? = null
+    fun render(load: () -> Drawable?): FetchResult? {
+        try {
+            return load()?.let(::iconResult)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            lastFailure = error
+        } catch (error: OutOfMemoryError) {
+            lastFailure = error
+        }
+        return null
+    }
+
+    var tryingPreferred = false
+    for (attempt in 0..ICON_RETRY_DELAYS.size) {
+        tryingPreferred = true
+        render {
+            preferred() ?: run {
+                tryingPreferred = false
+                own()
+            }
+        }?.let { return it }
+        if (attempt < ICON_RETRY_DELAYS.size) delay(ICON_RETRY_DELAYS[attempt])
+    }
+
+    val ownResult = if (tryingPreferred) render(own) else null
+    Log.w("IconPack", "Using fallback for $appKey after icon retries", lastFailure)
+    return ownResult ?: iconResult(fallback())
 }
 
 /** [drawable] drawn once into a bitmap (see [AppIconFetcher]) as Coil's result. */

@@ -47,7 +47,10 @@ class CustomIconSource @Inject constructor(
      * pack gave it. A gallery picture is cut here, when it is drawn, to the picked shape or else to the
      * phone's own: the file holds the whole square, so a new shape needs no new pick.
      */
-    fun drawable(icon: CustomIcon, shape: IconShape = IconShape.SYSTEM): Drawable? = when (icon) {
+    fun drawable(icon: CustomIcon, shape: IconShape = IconShape.SYSTEM): Drawable? =
+        runCatching { loadDrawable(icon, shape) }.getOrNull()
+
+    internal fun loadDrawable(icon: CustomIcon, shape: IconShape): Drawable? = when (icon) {
         is CustomIcon.FromPack -> iconPacks.drawable(icon.pack, icon.drawable)
         is CustomIcon.FromFile -> files.load(icon)?.let { shapedPicture(it, pictureOutline(shape, ICON_PX), ICON_PX).toDrawable(context.resources) }
     }

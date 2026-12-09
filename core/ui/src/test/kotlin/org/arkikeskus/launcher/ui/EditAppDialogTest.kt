@@ -187,6 +187,30 @@ class EditAppDialogTest {
         compose.onNodeWithText(text(R.string.icon_suggested)).assertIsDisplayed()
     }
 
+    @Test fun anOpenPickerReadsItsListAndSuggestionAgainAfterRecovery() {
+        val epochs = androidx.compose.runtime.mutableStateOf(org.arkikeskus.launcher.model.IconEpochs())
+        var recovered = false
+        val pack = object : IconChoices by choices {
+            override fun icons(pack: String) = if (recovered) listOf("google_chrome") else emptyList()
+            override fun suggestion(pack: String, app: AppItem) = "google_chrome".takeIf { recovered }
+        }
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalIconChoices provides pack,
+                org.arkikeskus.launcher.ui.component.LocalIconEpochs provides epochs.value,
+                LocalBackgroundDispatcher provides Dispatchers.Unconfined,
+            ) { EditAppDialog(app = app, onSave = { _, _ -> }, onReset = {}, onDismiss = {}) }
+        }
+        openPicker()
+        compose.onNodeWithText("Example Icons").performClick()
+        compose.onNodeWithText(text(R.string.icon_suggested)).assertDoesNotExist()
+        compose.runOnIdle {
+            recovered = true
+            epochs.value = epochs.value.bumpGlobal()
+        }
+        compose.onNodeWithText(text(R.string.icon_suggested)).assertIsDisplayed()
+    }
+
     @Test fun theSearchNarrowsThePacksIcons() {
         show()
 

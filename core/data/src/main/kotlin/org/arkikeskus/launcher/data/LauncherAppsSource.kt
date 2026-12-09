@@ -119,7 +119,7 @@ class LauncherAppsSource @Inject constructor(
     /** Re-fetch tokens for app icons (see [IconEpochs]): a package update bumps that package, an
      *  icon-pack content change bumps the global generation. AppIcon feeds these into the Coil
      *  model/cache key, so even icons already on screen re-fetch immediately. */
-    private val _iconEpochs = MutableStateFlow(IconEpochs())
+    private val _iconEpochs = iconPacks.iconEpochs
     val iconEpochs: StateFlow<IconEpochs> = _iconEpochs
 
     /** Fail-safe install check for the ghost-row sweep: only a definitive "name not found" (or a
@@ -270,7 +270,7 @@ class LauncherAppsSource @Inject constructor(
             }
             // A changed icon PACK invalidates every mapped/masked icon, not just its own package:
             // bump the global generation (re-keys all icons) and drop the now-dead cache entries.
-            if (packageNames.any { iconPacks.invalidate(it) }) {
+            if (iconPacks.invalidateAll(packageNames)) {
                 _iconEpochs.update { it.bumpGlobal() }
                 runCatching { imageLoader.get().memoryCache?.clear() }
             }
@@ -495,45 +495,36 @@ class LauncherAppsSource @Inject constructor(
         launcherApps.getActivityList(packageName, user).firstOrNull()?.componentName?.className
     }.getOrNull()
 
-    /**
-     * Resolves [appItem]'s icon. Like [launch], this must never crash the process (the launcher is the
-     * device HOME): the app can be removed mid-load or its profile locked, so any failure resolves to
-     * a null icon instead of propagating.
-     *
-     * A selected [iconPack] takes priority: a mapped app uses the pack's drawable, an unmapped app keeps
-     * its normal icon. Otherwise, when [themed] is set (and the device + app support it) the Material You
-     * monochrome icon is returned, tinted for the [dark]/light theme; an app without one gets a silhouette
-     * of its icon in the same colours when [themeAll] asks for it; else the normal icon.
-     *
-     * [shape] is the icon shape the user picked (issue #26). The pack's icons keep the form their pack gave
-     * them; a themed icon and the app's own are cut to the shape. With the system's shape nothing here is
-     * done differently from before the choice existed.
-     */
-    fun loadIcon(
-        appItem: AppItem,
-        themed: Boolean = false,
-        dark: Boolean = false,
-        iconPack: String = "",
-        themeAll: Boolean = false,
-        shape: IconShape = IconShape.SYSTEM,
-    ): Drawable? = runCatching {
-        val info = launcherApps.getActivityList(appItem.packageName, appItem.user)
-            .firstOrNull { it.componentName.className == appItem.className }
-            ?: return@runCatching null
-        // A selected icon pack overrides themed icons: use the pack's drawable if it maps this app,
-        // otherwise fall through to the normal icon below.
-        if (iconPack.isNotBlank()) {
-            iconPacks.get(iconPack)?.getIcon(appItem.componentName)?.let { return@runCatching it }
-        } else if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            themedIcon(info, dark)?.let { return@runCatching ownIconInShape(it, shape, context.resources) }
-            if (themeAll) silhouetteThemedIcon(info, dark)?.let { return@runCatching ownIconInShape(it, shape, context.resources) }
+    internal fun defaultAppIcon(): Drawable = context.packageManager.defaultActivityIcon
+
+    private fun iconActivity(app: AppItem): LauncherActivityInfo? =
+        launcherApps.getActivityList(app.packageName, app.user)
+            .firstOrNull { it.componentName.className == app.className }
+
+    internal fun loadPackIcon(app: AppItem, iconPack: String): Drawable? {
+        val pack = iconPacks.get(iconPack) ?: return null
+        if (pack.drawableName(app.componentName) == null || iconActivity(app) == null) return null
+        return pack.getIcon(app.componentName)
+    }
+
+    /** The app's icon in its own profile, with the configured shape and optional theme. */
+    internal fun loadOwnIcon(
+        app: AppItem,
+        themed: Boolean,
+        dark: Boolean,
+        themeAll: Boolean,
+        shape: IconShape,
+    ): Drawable? {
+        val info = iconActivity(app) ?: return null
+        if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            themedIcon(info, dark)?.let { return ownIconInShape(it, shape, context.resources) }
+            if (themeAll) silhouetteThemedIcon(info, dark)?.let { return ownIconInShape(it, shape, context.resources) }
         }
-        if (shape == IconShape.SYSTEM) return@runCatching info.getBadgedIcon(0)
-        // getBadgedIcon is getIcon with the profile's badge on it. With a picked shape the badge has to
-        // go on after the cut, or a work app's badged picture would count as an old icon and get a plate.
-        val own = info.getIcon(0) ?: return@runCatching null
-        context.packageManager.getUserBadgedIcon(ownIconInShape(own, shape, context.resources), appItem.user)
-    }.getOrNull()
+        if (shape == IconShape.SYSTEM) return info.getBadgedIcon(0)
+        // Apply the profile badge after cutting the icon to the user's shape.
+        val own = info.getIcon(0) ?: return null
+        return context.packageManager.getUserBadgedIcon(ownIconInShape(own, shape, context.resources), app.user)
+    }
 
     /**
      * Builds a Material You themed icon from [info]'s monochrome layer, or null if it has none (most
