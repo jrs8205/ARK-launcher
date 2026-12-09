@@ -346,4 +346,7 @@
     <string name="settings_dock_drawer_button_start">Na początku</string>
     <string name="settings_dock_drawer_button_middle">Na środku</string>
     <string name="settings_dock_drawer_button_end">Na końcu</string>
+    <string name="settings_folder_open">Otwieranie folderów</string>
+    <string name="settings_folder_open_by_icon">Przy ikonie</string>
+    <string name="settings_folder_open_middle">Na środku ekranu</string>
 </resources>

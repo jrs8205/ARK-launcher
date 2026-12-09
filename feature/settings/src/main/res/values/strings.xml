@@ -338,4 +338,7 @@
     <string name="settings_dock_drawer_button_start">At the start</string>
     <string name="settings_dock_drawer_button_middle">In the middle</string>
     <string name="settings_dock_drawer_button_end">At the end</string>
+    <string name="settings_folder_open">Folders open</string>
+    <string name="settings_folder_open_by_icon">By the icon</string>
+    <string name="settings_folder_open_middle">In the middle of the screen</string>
 </resources>

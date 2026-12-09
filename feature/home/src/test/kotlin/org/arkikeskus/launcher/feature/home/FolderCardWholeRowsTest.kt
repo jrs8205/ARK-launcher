@@ -45,15 +45,16 @@ class FolderCardWholeRowsTest {
     @get:Rule val compose = createComposeRule()
 
     private val user = Process.myUserHandle()
-    private val apps = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }
+    private val apps = (1..30).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }
     private val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
 
-    private fun show(anchorBounds: Rect? = null, locked: Boolean = false) {
+    private fun show(anchorBounds: Rect? = null, locked: Boolean = false, centered: Boolean = false, count: Int = apps.size) {
         compose.setContent {
             LauncherTheme {
                 Box(Modifier.fillMaxSize()) {
                     FolderCard(
-                        folder = folder,
+                        folder = folder.copy(apps = apps.take(count)),
+                        centered = centered,
                         badges = emptyMap(),
                         badgeShowCount = false,
                         badgeScale = 1f,
@@ -109,14 +110,29 @@ class FolderCardWholeRowsTest {
         assertWholeRows()
     }
 
-    /** A window with the room for the card's four rows, at a density of 1.5: four whole rows show, not three.
-     *  (The four rows were once a height in dp, which at such a density can be a pixel short of four rows.) */
-    @Config(qualifiers = "en-w360dp-h800dp-hdpi")
-    @Test fun fourWholeRowsShowAtADensityOfOneAndAHalf() {
-        show()
+    /** Counting rows in pixels preserves a whole last row at fractional density. */
+    @Config(qualifiers = "en-w360dp-h1150dp-hdpi")
+    @Test fun aTallWindowShowsMoreThanFourWholeRowsAtFractionalDensity() {
+        show(centered = true)
 
         assertWholeRows()
-        assertThat(cells().filter { it.boundsInRoot.height > 0f }).hasSize(16)
+        assertThat(cells().count { it.boundsInRoot.height > 0f }).isGreaterThan(16)
+    }
+
+    @Config(qualifiers = "en-w360dp-h1150dp-hdpi")
+    @Test fun aTallAnchoredFolderShowsMoreThanFourWholeRows() {
+        show(anchorBounds = Rect(10f, 20f, 70f, 90f))
+        assertWholeRows()
+        assertThat(cells().count { it.boundsInRoot.height > 0f }).isGreaterThan(16)
+    }
+
+    @Test fun sixAppsTakeTwoWholeRows() {
+        show(centered = true, count = 6)
+        assertWholeRows()
+        val rows = cells().map { it.boundsInRoot.top }.distinct()
+        assertThat(rows).hasSize(2)
+        val grid = compose.onNodeWithTag("folderGrid").fetchSemanticsNode().boundsInRoot
+        assertThat(grid.height).isWithin(2f).of(cells().first().size.height * 2f)
     }
 
     @Test fun theEditorOfAFullFolderShowsWholeRows() {

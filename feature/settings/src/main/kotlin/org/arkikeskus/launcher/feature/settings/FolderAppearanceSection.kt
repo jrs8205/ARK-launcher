@@ -1,6 +1,10 @@
 package org.arkikeskus.launcher.feature.settings
 
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -44,6 +48,18 @@ private fun FolderNameAndColumnRows(s: LauncherSettings, actions: SettingsAction
 /** What an open folder looks like. */
 @Composable
 internal fun FolderAppearanceRows(s: LauncherSettings, actions: SettingsActions) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val positions = listOf("icon" to R.string.settings_folder_open_by_icon, "middle" to R.string.settings_folder_open_middle)
+    val selected = if (s.centerHomeFolders) positions.last() else positions.first()
+    SettingRow("F7") {
+        ExpressiveActionRow(label = stringResource(R.string.settings_folder_open), description = stringResource(selected.second)) {
+            choosing = true
+        }
+    }
+    if (choosing) ChoicePicker(R.string.settings_folder_open, positions, selected.first, onPick = {
+        actions.setCenterHomeFolders(it == "middle")
+        choosing = false
+    }, onDismiss = { choosing = false })
     val percentText = percentReadout()
     SettingRow("F1") {
         SwitchRow(stringResource(R.string.settings_folder_app_names), s.folderShowLabels, actions::setFolderShowLabels)

@@ -10,6 +10,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.TransformOrigin
+import org.arkikeskus.launcher.ui.DimSystemBars
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -91,7 +94,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
@@ -211,6 +213,7 @@ internal fun FolderCard(
     /** The folder's icon in root coordinates: the card opens by it, as the app drawer's does. Null (nothing
      *  to open by) puts the card in the middle of the window. */
     anchorBounds: Rect? = null,
+    centered: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -274,6 +277,13 @@ internal fun FolderCard(
     // does not scroll under the menu while it is.
     var lockedHold by remember { mutableStateOf(false) }
 
+    val animateOpening = remember(folder.id) {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+    val opening = remember(folder.id) { Animatable(if (animateOpening) 0f else 1f) }
+    LaunchedEffect(opening) { if (animateOpening) opening.animateTo(1f, tween(150)) }
+    if (centered) DimSystemBars { 0.5f * dragOutAlpha.value }
+
     BackHandler(onBack = onDismiss)
 
     Box(
@@ -281,11 +291,7 @@ internal fun FolderCard(
             .fillMaxSize()
             .testTag("folderScrim")
             .graphicsLayer { alpha = dragOutAlpha.value }
-            // The cover draws nothing (the app drawer's card darkens nothing either), but it still
-            // swallows every touch under it: nothing reaches the home grid behind. For
-            // accessibility services it is a pane named after the folder (announced as it opens,
-            // dismissable): a node that matters covers the home nodes under it, so a swipe through
-            // the screen cannot reach a home icon, a widget or the dock while the folder is open.
+            .then(if (centered) Modifier.background(Color.Black.copy(alpha = 0.5f)) else Modifier)
             .semantics {
                 paneTitle = folder.name
                 dismiss { currentOnDismiss(); true }
@@ -296,7 +302,8 @@ internal fun FolderCard(
         // Behind the card: the home screen at the card's own height on the glass panel (its middle until
         // the card is laid out).
         val behindCard = LocalHomeBackdrop.current.colorBehind(cardBounds.takeIf { it != Rect.Zero }?.center?.y)
-        val cardColors = folderCardColors(style, MaterialTheme.colorScheme.surface, themeText, behindCard)
+        val backdrop = if (centered) Color.Black.copy(alpha = 0.5f).compositeOver(Color(behindCard)).toArgb() else behindCard
+        val cardColors = folderCardColors(style, MaterialTheme.colorScheme.surface, themeText, backdrop)
         // As wide as the app drawer's folder card.
         val cardWidth = with(density) { minOf(FOLDER_CARD_WIDTH, LocalWindowInfo.current.containerSize.width.toDp() - 16.dp) }
         val card: @Composable () -> Unit = {
@@ -304,11 +311,20 @@ internal fun FolderCard(
             shape = groupShape(GroupPosition.Only),
             color = cardColors.container,
             contentColor = cardColors.content,
-            // Nothing is darkened behind the card, so a solid card lifts off the home screen by its shadow;
-            // a see-through one would show its own shadow through itself.
+            // A see-through card would show its own shadow through its surface.
             shadowElevation = if (cardColors.container.alpha >= 1f) 10.dp else 0.dp,
             modifier = Modifier
                 .width(cardWidth)
+                .graphicsLayer {
+                    alpha = opening.value
+                    scaleX = 0.9f + 0.1f * opening.value
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(0.5f, when {
+                        centered || anchorBounds == null -> 0.5f
+                        anchorBounds.center.y > windowHeightPx / 2 -> 1f
+                        else -> 0f
+                    })
+                }
                 .testTag("folderCard")
                 // A tap in the card's own padding closes nothing (and the consumed release keeps
                 // the scrim's tap from firing for a press that began inside the card).
@@ -329,13 +345,7 @@ internal fun FolderCard(
                     lines = 2, verticalPadding = 10.dp * style.spacing,
                 )
             }
-            // Up to four rows without scrolling when the screen allows ([GRID_MAX_ROWS], counted by the grid in
-            // rows of pixels); taller folders scroll. Whatever height the grid gets in the end (this room, or
-            // less of it by an icon in the middle rows), it shows whole rows only ([wholeRows] on the grid):
-            // never an icon without its name.
-            val gridRoom: Dp = with(density) { windowHeightPx.toDp() } * 0.6f
-            // The least of the grid the card asks for: a whole row of apps, where there is one.
-            val gridMinHeight = if (shown.isEmpty()) 0.dp else min(with(density) { rowHeightPx.toDp() }, gridRoom)
+            val gridMinHeight = if (shown.isEmpty()) 0.dp else with(density) { rowHeightPx.toDp() }
             FolderCardColumn(minGridHeight = gridMinHeight, modifier = Modifier.padding(8.dp)) {
                 var name by remember(folder.id) { mutableStateOf(folder.name) }
                 // The home tile's see-through backing vanishes on the card: give the preview one.
@@ -571,8 +581,7 @@ internal fun FolderCard(
                         userScrollEnabled = !lifted && !lockedHold,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = gridRoom)
-                            .wholeRows(maxRows = GRID_MAX_ROWS) { rowHeightPx }
+                            .wholeRows { rowHeightPx }
                             // Whole rows give no sign of the rows under them: the thumb does.
                             .scrollThumb(gridState, columns, cardColors.content.copy(alpha = 0.35f)),
                     ) {
@@ -637,7 +646,7 @@ internal fun FolderCard(
             }
         }
         }
-        if (anchorBounds != null) {
+        if (anchorBounds != null && !centered) {
             // By the folder's icon, like the app drawer's card and the menus: under an icon in the upper half
             // of the window, over one lower down.
             val preferAbove = anchorBounds.center.y > windowHeightPx / 2
@@ -653,7 +662,8 @@ internal fun FolderCard(
                 body = card,
             )
         } else {
-            Box(Modifier.fillMaxSize().padding(vertical = 16.dp), contentAlignment = Alignment.Center) { card() }
+            val safeArea = if (centered) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier
+            Box(Modifier.fillMaxSize().then(safeArea).padding(vertical = 16.dp), contentAlignment = Alignment.Center) { card() }
         }
     }
 
@@ -722,9 +732,6 @@ internal fun FolderCard(
 
 /** The layout id of the child of [FolderCardColumn] that scrolls: the grid of apps. */
 private const val FOLDER_GRID_SLOT = "folderGrid"
-
-/** The most rows of apps the open folder shows before it scrolls. */
-private const val GRID_MAX_ROWS = 4
 
 /**
  * The card's column. What does not scroll (the header above the grid, the editor's buttons under it) keeps its

@@ -132,6 +132,7 @@ class SettingsInventoryTest {
             "A16" to "settings_drawer_icon_size", "A17" to "settings_hidden_apps", "A25" to "settings_search_hidden_apps",
             // Every folder setting is on the Folders page (1.2.1); the rows kept the ids they had on their old pages.
             "H5" to "settings_home_folder_names", "A5" to "settings_drawer_folder_names", "H6" to "settings_folder_columns",
+            "F7" to "settings_folder_open",
             "F1" to "settings_folder_app_names", "F2" to "settings_folder_icon_size", "F3" to "settings_folder_spacing",
             "F4" to "settings_folder_color", "F5" to "settings_folder_opacity", "F6" to "settings_folder_label_color",
             "A18" to "settings_drawer_folders", "A19" to "settings_new_drawer_folder",
@@ -180,7 +181,7 @@ class SettingsInventoryTest {
      *  and "Folder appearance"). They are on one, named for all of them, and the two name switches say whose names. */
     @Test fun everyFolderSettingIsOnTheFoldersPage() {
         fun idsOf(category: SettingsCategory) = SettingsIndex.entries.filter { it.category == category }.map { it.id }
-        val folderRows = listOf("H5", "A5", "H6", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21")
+        val folderRows = listOf("H5", "A5", "H6", "F7", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21")
 
         assertThat(idsOf(SettingsCategory.FOLDERS)).containsExactlyElementsIn(folderRows).inOrder()
         assertThat(idsOf(SettingsCategory.HOME)).containsNoneIn(folderRows)

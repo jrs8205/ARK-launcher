@@ -58,6 +58,7 @@ internal interface SettingsActions {
     fun setDockSideSpace(value: Int)
     fun setDockDrawerButton(value: DockDrawerButton)
     fun setDrawerOpenHaptic(value: Boolean)
+    fun setCenterHomeFolders(value: Boolean)
     fun setFolderLabelColor(value: Int?)
     fun setDrawerBackgroundOpacity(value: Float)
     fun setShowPageIndicator(value: Boolean)

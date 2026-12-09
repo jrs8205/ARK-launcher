@@ -42,7 +42,7 @@ class FolderCardAnchorTest {
     private val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
     private val covers = SystemBarCovers()
 
-    private fun show(anchorBounds: Rect?, folder: PlacedFolder = this.folder) {
+    private fun show(anchorBounds: Rect?, folder: PlacedFolder = this.folder, centered: Boolean = false) {
         compose.setContent {
             CompositionLocalProvider(LocalSystemBarCovers provides covers) {
                 LauncherTheme {
@@ -52,13 +52,22 @@ class FolderCardAnchorTest {
                             dragController = HomeDragController(), onRename = {}, onAppClick = {},
                             onRenameApp = {}, onRemoveFromFolder = {}, onPinShortcut = {}, onReorder = { _, _ -> },
                             onDropOnHome = { _, _, _, _ -> }, onDropOnDock = { _, _ -> }, onDropOnRemove = {},
-                            onDragOutEnd = {}, onDismiss = {}, anchorBounds = anchorBounds,
+                            onDragOutEnd = {}, onDismiss = {}, anchorBounds = anchorBounds, centered = centered,
                         )
                     }
                 }
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test fun theMiddleChoiceCentersACornerFolderAndDimsHome() {
+        show(Rect(10f, 30f, 70f, 90f), centered = true)
+        val root = compose.onNodeWithTag("folderScrim").fetchSemanticsNode().boundsInRoot
+        assertThat(card().center.x).isWithin(1f).of(root.center.x)
+        assertThat(card().center.y).isWithin(20f).of(root.center.y)
+        assertThat(covers.homeDim).isEqualTo(0.5f)
+        assertThat(carets()).isEmpty()
     }
 
     private fun card() = compose.onNodeWithTag("folderCard").fetchSemanticsNode().boundsInRoot

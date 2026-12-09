@@ -338,4 +338,7 @@
     <string name="settings_dock_drawer_button_start">I början</string>
     <string name="settings_dock_drawer_button_middle">I mitten</string>
     <string name="settings_dock_drawer_button_end">I slutet</string>
+    <string name="settings_folder_open">Öppna mappar</string>
+    <string name="settings_folder_open_by_icon">Vid ikonen</string>
+    <string name="settings_folder_open_middle">Mitt på skärmen</string>
 </resources>

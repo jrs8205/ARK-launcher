@@ -122,6 +122,7 @@ class SettingsRepository @Inject constructor(
             dockSideSpace = LauncherSettings.dockSpace((p[Keys.DOCK_SIDE_SPACE] ?: LauncherSettings.DEFAULT_DOCK_SIDE_SPACE).toLong()),
             dockDrawerButton = DockDrawerButton.fromId(p[Keys.DOCK_DRAWER_BUTTON]),
             drawerOpenHaptic = p[Keys.DRAWER_OPEN_HAPTIC] ?: false,
+            centerHomeFolders = p[Keys.CENTER_HOME_FOLDERS] ?: false,
             folderLabelColor = p[Keys.FOLDER_LABEL_COLOR],
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
             showPageIndicator = p[Keys.SHOW_PAGE_INDICATOR] ?: true,
@@ -653,6 +654,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setDockSideSpace(value: Int) = edit { it[Keys.DOCK_SIDE_SPACE] = LauncherSettings.dockSpace(value.toLong()) }
     suspend fun setDockDrawerButton(value: DockDrawerButton) = edit { it[Keys.DOCK_DRAWER_BUTTON] = value.id }
     suspend fun setDrawerOpenHaptic(value: Boolean) = edit { it[Keys.DRAWER_OPEN_HAPTIC] = value }
+    suspend fun setCenterHomeFolders(value: Boolean) = edit { it[Keys.CENTER_HOME_FOLDERS] = value }
     suspend fun setFolderLabelColor(value: Int?) = edit {
         if (value == null) it.remove(Keys.FOLDER_LABEL_COLOR) else it[Keys.FOLDER_LABEL_COLOR] = value
     }
@@ -1133,6 +1135,7 @@ class SettingsRepository @Inject constructor(
         val DOCK_SIDE_SPACE = intPreferencesKey("dock_side_space")
         val DOCK_DRAWER_BUTTON = stringPreferencesKey("dock_drawer_button")
         val DRAWER_OPEN_HAPTIC = booleanPreferencesKey("drawer_open_haptic")
+        val CENTER_HOME_FOLDERS = booleanPreferencesKey("center_home_folders")
         val FOLDER_LABEL_COLOR = intPreferencesKey("folder_label_color")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
         val SHOW_PAGE_INDICATOR = booleanPreferencesKey("show_page_indicator")
@@ -1293,6 +1296,7 @@ class SettingsRepository @Inject constructor(
          *  registered type — a wrong-typed value in an edited/corrupted backup would otherwise be
          *  stored under the same key name and crash every settings read with a ClassCastException. */
         val BOOLEAN_KEYS = setOf(
+            "center_home_folders",
             "drawer_open_haptic",
             "dock_enabled", "show_drawer_search", "swipe_up_drawer", "swipe_down_notif", "folder_swipe_first_app",
             "hide_home_apps_from_drawer", "widget_inset_like_icons",

@@ -1041,6 +1041,7 @@ private fun HomeScreenOfProfile(
                 }),
                 onDismiss = { openFolderId = null },
                 // An icon that was not laid out when it was tapped gives no place: the card is then centred.
+                centered = settings.centerHomeFolders,
                 anchorBounds = openFolderBounds?.takeUnless { it.isEmpty },
             )
         }

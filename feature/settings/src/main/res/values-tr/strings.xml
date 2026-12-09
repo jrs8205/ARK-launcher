@@ -338,4 +338,7 @@
     <string name="settings_dock_drawer_button_start">Başta</string>
     <string name="settings_dock_drawer_button_middle">Ortada</string>
     <string name="settings_dock_drawer_button_end">Sonda</string>
+    <string name="settings_folder_open">Klasörlerin açılacağı yer</string>
+    <string name="settings_folder_open_by_icon">Simgenin yanında</string>
+    <string name="settings_folder_open_middle">Ekranın ortasında</string>
 </resources>

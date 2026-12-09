@@ -92,7 +92,7 @@ class FolderCardTest {
     private var lockedState by mutableStateOf(false)
     private var folderColumns by mutableStateOf(4)
 
-    private fun show(locked: Boolean = false) {
+    private fun show(locked: Boolean = false, centered: Boolean = false) {
         lockedState = locked
         compose.setContent {
             backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
@@ -106,6 +106,7 @@ class FolderCardTest {
                         badges = emptyMap(),
                         badgeShowCount = false,
                         badgeScale = 1f,
+                        centered = centered,
                         locked = lockedState,
                         showName = showName,
                         columns = folderColumns,
@@ -248,6 +249,17 @@ class FolderCardTest {
         compose.onNodeWithText("Maps").performClick()
         compose.waitForIdle()
 
+        assertThat(launched).containsExactly(maps)
+        assertThat(dismissed).isEqualTo(1)
+    }
+
+    @Test fun anAppTakesTheFirstTouchWhileTheCardOpens() {
+        compose.mainClock.autoAdvance = false
+        show(centered = true)
+        val app = compose.onNodeWithText("Maps")
+        app.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(48)
+        app.performTouchInput { up() }
         assertThat(launched).containsExactly(maps)
         assertThat(dismissed).isEqualTo(1)
     }
@@ -432,7 +444,7 @@ class FolderCardTest {
     }
 
     @Test fun aScrimTapCloses() {
-        show()
+        show(centered = true)
 
         compose.onNodeWithTag("folderScrim").performTouchInput { click(Offset(10f, 10f)) }
         compose.waitForIdle()
@@ -791,7 +803,7 @@ class FolderCardTest {
     }
 
     @Test fun aDropOnTheDockWithRoomGoesToTheDock() {
-        show()
+        show(centered = true)
         val card = cardBounds()
         val root = rootBounds()
         compose.runOnUiThread {

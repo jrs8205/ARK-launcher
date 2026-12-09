@@ -338,4 +338,7 @@
     <string name="settings_dock_drawer_button_start">A su cumintzu</string>
     <string name="settings_dock_drawer_button_middle">In mesu</string>
     <string name="settings_dock_drawer_button_end">A sa fine</string>
+    <string name="settings_folder_open">Abertura de sas cartellas</string>
+    <string name="settings_folder_open_by_icon">A canta de s’icona</string>
+    <string name="settings_folder_open_middle">In mesu de s’ischermu</string>
 </resources>

@@ -346,4 +346,7 @@
     <string name="settings_dock_drawer_button_start">В начале</string>
     <string name="settings_dock_drawer_button_middle">В середине</string>
     <string name="settings_dock_drawer_button_end">В конце</string>
+    <string name="settings_folder_open">Открывать папки</string>
+    <string name="settings_folder_open_by_icon">Рядом со значком</string>
+    <string name="settings_folder_open_middle">В центре экрана</string>
 </resources>
