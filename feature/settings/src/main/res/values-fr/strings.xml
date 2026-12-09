@@ -345,4 +345,11 @@
     <string name="settings_folder_open">Ouverture des dossiers</string>
     <string name="settings_folder_open_by_icon">Près de l’icône</string>
     <string name="settings_folder_open_middle">Au centre de l’écran</string>
+    <string name="settings_clock_widget_show_date">Afficher la date</string>
+    <string name="settings_clock_widget_show_alarm">Afficher la prochaine alarme</string>
+    <string name="settings_clock_widget_show_events">Afficher les événements du calendrier</string>
+    <string name="settings_clock_widget_date_format">Format de la date</string>
+    <string name="settings_clock_widget_date_automatic">Automatique</string>
+    <string name="settings_clock_widget_date_short">Court</string>
+    <string name="settings_clock_widget_date_numbers">Numérique</string>
 </resources>

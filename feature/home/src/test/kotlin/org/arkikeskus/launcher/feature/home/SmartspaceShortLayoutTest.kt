@@ -117,6 +117,29 @@ class SmartspaceShortLayoutTest {
         }
     }
 
+    @Test fun aHiddenDateGivesItsRowToTheEvent() {
+        style = style.copy(showDate = false)
+        show()
+        assertStack(time, event.title)
+    }
+
+    @Test fun disablingCalendarRemovesBothEventAndPermissionTarget() {
+        style = style.copy(showEvents = false)
+        show()
+        assertStack(time, date)
+        state = state.copy(hasCalendarPermission = false)
+        assertStack(time, date)
+    }
+
+    @Test fun theWidgetUsesTheDateFormatOfTheHomeProfile() {
+        show()
+        for (format in org.arkikeskus.launcher.model.ClockDateFormat.entries) {
+            style = LauncherSettings(clockDateFormat = format).smartspaceStyle()
+            val expected = org.arkikeskus.launcher.ui.clockDateText(context, now, format)
+            assertStack(time, expected, event.title)
+        }
+    }
+
     @Test fun theClockDateAndEventAreCentredInAStack() {
         show()
         assertStack(time, date, event.title)

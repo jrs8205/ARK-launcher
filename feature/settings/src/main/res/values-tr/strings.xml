@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Klasörlerin açılacağı yer</string>
     <string name="settings_folder_open_by_icon">Simgenin yanında</string>
     <string name="settings_folder_open_middle">Ekranın ortasında</string>
+    <string name="settings_clock_widget_show_date">Tarihi göster</string>
+    <string name="settings_clock_widget_show_alarm">Sonraki alarmı göster</string>
+    <string name="settings_clock_widget_show_events">Takvim etkinliklerini göster</string>
+    <string name="settings_clock_widget_date_format">Tarih biçimi</string>
+    <string name="settings_clock_widget_date_automatic">Otomatik</string>
+    <string name="settings_clock_widget_date_short">Kısa</string>
+    <string name="settings_clock_widget_date_numbers">Sayısal</string>
 </resources>

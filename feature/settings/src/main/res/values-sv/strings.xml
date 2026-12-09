@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Öppna mappar</string>
     <string name="settings_folder_open_by_icon">Vid ikonen</string>
     <string name="settings_folder_open_middle">Mitt på skärmen</string>
+    <string name="settings_clock_widget_show_date">Visa datum</string>
+    <string name="settings_clock_widget_show_alarm">Visa nästa alarm</string>
+    <string name="settings_clock_widget_show_events">Visa kalenderhändelser</string>
+    <string name="settings_clock_widget_date_format">Datumformat</string>
+    <string name="settings_clock_widget_date_automatic">Automatiskt</string>
+    <string name="settings_clock_widget_date_short">Kort</string>
+    <string name="settings_clock_widget_date_numbers">Numeriskt</string>
 </resources>

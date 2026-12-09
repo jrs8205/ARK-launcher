@@ -33,7 +33,7 @@ object HomeProfileKeys {
 
     /** What each home profile has of its own. */
     val PER_PROFILE: Set<String> = setOf(
-        "center_home_folders",
+        "center_home_folders", "clock_show_date", "clock_show_alarm", "clock_show_events", "clock_date_format",
         // The layout's own settings (the rows themselves carry their profile in the database).
         "home_page", "home_page_count", "folder_icons",
         "dock_top_space", "dock_side_space", "dock_drawer_button", "folder_label_color",

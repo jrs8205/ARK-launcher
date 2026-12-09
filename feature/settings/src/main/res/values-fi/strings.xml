@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Kansio avautuu</string>
     <string name="settings_folder_open_by_icon">Kuvakkeen vieressä</string>
     <string name="settings_folder_open_middle">Näytön keskellä</string>
+    <string name="settings_clock_widget_show_date">Näytä päiväys</string>
+    <string name="settings_clock_widget_show_alarm">Näytä seuraava herätys</string>
+    <string name="settings_clock_widget_show_events">Näytä kalenterin tapahtumat</string>
+    <string name="settings_clock_widget_date_format">Päiväyksen muoto</string>
+    <string name="settings_clock_widget_date_automatic">Automaattinen</string>
+    <string name="settings_clock_widget_date_short">Lyhyt</string>
+    <string name="settings_clock_widget_date_numbers">Numeroina</string>
 </resources>

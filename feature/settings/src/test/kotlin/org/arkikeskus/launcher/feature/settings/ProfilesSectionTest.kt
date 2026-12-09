@@ -269,6 +269,8 @@ class ProfilesSectionTest {
         "A21" to listOf("mix_drawer_folders"),
         "H18" to listOf("show_weather"), "C1" to listOf("smartspace_background_color"),
         "C2" to listOf("smartspace_background_opacity"), "C3" to listOf("smartspace_text_scale"),
+        "C6" to listOf("clock_show_date"), "C7" to listOf("clock_show_alarm"),
+        "C8" to listOf("clock_show_events"), "C9" to listOf("clock_date_format"),
         "C4" to listOf("weather_icon_style"), "C5" to listOf("weather_icon_large"), "H19" to listOf("weather_app_key"),
         "H20" to listOf("network_place_names"), "H21" to listOf("notif_widget_count_style"), "H22" to listOf("people_privacy"),
         "H23" to listOf("people_show_apps"), "H24" to listOf("people_batch_enabled"), "H25" to listOf("people_batch_times"),

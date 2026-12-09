@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Ordner öffnen sich</string>
     <string name="settings_folder_open_by_icon">Neben dem Symbol</string>
     <string name="settings_folder_open_middle">In der Bildschirmmitte</string>
+    <string name="settings_clock_widget_show_date">Datum anzeigen</string>
+    <string name="settings_clock_widget_show_alarm">Nächsten Wecker anzeigen</string>
+    <string name="settings_clock_widget_show_events">Kalendertermine anzeigen</string>
+    <string name="settings_clock_widget_date_format">Datumsformat</string>
+    <string name="settings_clock_widget_date_automatic">Automatisch</string>
+    <string name="settings_clock_widget_date_short">Kurz</string>
+    <string name="settings_clock_widget_date_numbers">Numerisch</string>
 </resources>

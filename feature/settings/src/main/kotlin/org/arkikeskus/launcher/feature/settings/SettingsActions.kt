@@ -1,6 +1,7 @@
 package org.arkikeskus.launcher.feature.settings
 
 import android.net.Uri
+import org.arkikeskus.launcher.model.ClockDateFormat
 import org.arkikeskus.launcher.model.IconShape
 import org.arkikeskus.launcher.model.DockDrawerButton
 
@@ -59,6 +60,10 @@ internal interface SettingsActions {
     fun setDockDrawerButton(value: DockDrawerButton)
     fun setDrawerOpenHaptic(value: Boolean)
     fun setCenterHomeFolders(value: Boolean)
+    fun setClockShowDate(value: Boolean)
+    fun setClockShowAlarm(value: Boolean)
+    fun setClockShowEvents(value: Boolean)
+    fun setClockDateFormat(value: ClockDateFormat)
     fun setFolderLabelColor(value: Int?)
     fun setDrawerBackgroundOpacity(value: Float)
     fun setShowPageIndicator(value: Boolean)

@@ -27,6 +27,7 @@ import org.arkikeskus.launcher.data.SettingsRepository
 import org.arkikeskus.launcher.data.PrivateSpaceRepository
 import org.arkikeskus.launcher.data.profile.HomeProfileRepository
 import org.arkikeskus.launcher.data.profile.writingForHomeProfile
+import org.arkikeskus.launcher.model.ClockDateFormat
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.HomeProfile
@@ -227,6 +228,10 @@ internal class SettingsViewModel @Inject constructor(
     override fun setDockDrawerButton(value: DockDrawerButton) = update { repository.setDockDrawerButton(value) }
     override fun setDrawerOpenHaptic(value: Boolean) = update { repository.setDrawerOpenHaptic(value) }
     override fun setCenterHomeFolders(value: Boolean) = update { repository.setCenterHomeFolders(value) }
+    override fun setClockShowDate(value: Boolean) = update { repository.setClockShowDate(value) }
+    override fun setClockShowAlarm(value: Boolean) = update { repository.setClockShowAlarm(value) }
+    override fun setClockShowEvents(value: Boolean) = update { repository.setClockShowEvents(value) }
+    override fun setClockDateFormat(value: ClockDateFormat) = update { repository.setClockDateFormat(value) }
     override fun setFolderLabelColor(value: Int?) = update { repository.setFolderLabelColor(value) }
     override fun setDrawerBackgroundOpacity(value: Float) = update { repository.setDrawerBackgroundOpacity(value) }
     override fun setShowPageIndicator(value: Boolean) = update { repository.setShowPageIndicator(value) }

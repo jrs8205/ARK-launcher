@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -88,6 +89,9 @@ import org.arkikeskus.launcher.data.smartspace.CurrentWeather
 import org.arkikeskus.launcher.data.smartspace.NextEventPicker
 import org.arkikeskus.launcher.data.smartspace.WeatherCodes
 import org.arkikeskus.launcher.data.smartspace.WeatherRepository
+import org.arkikeskus.launcher.model.ClockDateFormat
+import org.arkikeskus.launcher.ui.clockDateText
+import androidx.compose.ui.platform.LocalConfiguration
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.LauncherSettings
 import kotlin.math.roundToInt
@@ -138,7 +142,7 @@ class SmartspaceViewModel @Inject constructor(
     /** Re-picked every minute so an ended event flips to the next one without a provider change. */
     val nextEvent: StateFlow<CalendarEvent?> =
         combine(calendarRepository.events, minuteTicks()) { events, now -> NextEventPicker.pick(events, now) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, replayExpirationMillis = 0), null)
 
     private fun minuteTicks(): Flow<Long> = flow {
         while (true) {
@@ -164,7 +168,15 @@ class SmartspaceViewModel @Inject constructor(
     }
 
     init {
+        viewModelScope.launch {
+            settingsRepository.settings.map { settings -> settings.homeProfileId.takeIf { settings.clockShowEvents } }
+                .distinctUntilChanged().collect { calendarRepository.selectProfile(it) }
+        }
         refresh()
+    }
+
+    override fun onCleared() {
+        calendarRepository.selectProfile(null)
     }
 }
 
@@ -218,8 +230,9 @@ internal fun SmartspaceContent(
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val context = LocalContext.current
-    val hasPermission = state.hasCalendarPermission
-    val nextEvent = state.nextEvent
+    val look = LocalSmartspaceStyle.current
+    val needsCalendar = look.showEvents && !state.hasCalendarPermission
+    val nextEvent = state.nextEvent.takeIf { look.showEvents }
     val hasLocationPermission = state.hasLocationPermission
     val showWeather = state.showWeather
     val weather = state.weather
@@ -244,12 +257,13 @@ internal fun SmartspaceContent(
 
     val timeFormat = rememberTimeFormat()
     val timeText = remember(now, timeFormat) { timeFormat.format(Date(now)) }
-    val dateText = remember(now) { DateUtils.formatDateTime(context, now, DATE_FLAGS) }
-    // The month's short name: for the compact row when the full date does not fit beside the alarm.
-    val dateShortText = remember(now) { DateUtils.formatDateTime(context, now, DATE_FLAGS or DateUtils.FORMAT_ABBREV_MONTH) }
-
-    // The wallpaper is arbitrary, so the text carries its own soft shadow (like the home labels).
-    val look = LocalSmartspaceStyle.current
+    val configuration = LocalConfiguration.current
+    val dateText = remember(now, configuration, look.dateFormat) { clockDateText(context, now, look.dateFormat) }
+    val dateShortText = remember(now, configuration, look.dateFormat) {
+        if (look.dateFormat == ClockDateFormat.AUTOMATIC)
+            DateUtils.formatDateTime(context, now, DATE_FLAGS or DateUtils.FORMAT_ABBREV_MONTH)
+        else dateText
+    }
     // What is behind the widget depends on where it sits on the glass panel (the panel's tint fades
     // downwards): its centre in the window, known once it is laid out.
     val backdrop = LocalHomeBackdrop.current
@@ -287,12 +301,12 @@ internal fun SmartspaceContent(
     // At one grid row the clock stays above the date and one optional detail, all centred.
     if (maxHeight < 140.dp) {
         val detail = when {
-            !hasPermission -> stringResource(R.string.smartspace_allow_calendar)
+            needsCalendar -> stringResource(R.string.smartspace_allow_calendar)
             nextEvent != null -> nextEvent.title.ifBlank { stringResource(R.string.smartspace_no_title) }
             else -> null
         }
         val detailTap: (() -> Unit)? = when {
-            !hasPermission -> ({ permissionLauncher.launch(Manifest.permission.READ_CALENDAR) })
+            needsCalendar -> ({ permissionLauncher.launch(Manifest.permission.READ_CALENDAR) })
             nextEvent != null -> ({
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW,
@@ -314,7 +328,7 @@ internal fun SmartspaceContent(
         }
         CompositionLocalProvider(LocalViewConfiguration provides rowConfiguration) {
             ShortWidgetLines(
-                time = timeText, date = dateText, detail = detail, weather = if (detail == null) weather else null,
+                time = timeText, date = dateText.takeIf { look.showDate }, detail = detail, weather = if (detail == null) weather else null,
                 look = look, ink = ink, surface = surface, shadow = shadow, openAlarms = openAlarms,
                 openDay = openCalendarDay, detailTap = detailTap, noIndication = noIndication,
             )
@@ -326,8 +340,8 @@ internal fun SmartspaceContent(
     val expanded = maxHeight >= 260.dp
     val w = weather
     val event = nextEvent
-    val nextAlarm = remember(now) {
-        context.getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock?.triggerTime
+    val nextAlarm = remember(now, look.showAlarm) {
+        if (!look.showAlarm) null else context.getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock?.triggerTime
     }
     val alarmText = if (nextAlarm != null) {
         remember(nextAlarm, timeFormat) {
@@ -352,7 +366,7 @@ internal fun SmartspaceContent(
     // The bottom line (the calendar event, or its tap-to-grant prompt) is what the compact mode
     // makes room for: with it, weather + date + alarm share ONE middle row so the widget
     // tops out at three rows; without it, they keep their own airy rows (user design).
-    val bottomLine = !hasPermission || event != null
+    val bottomLine = needsCalendar || event != null
     val merged = !spacious && bottomLine
     // Weather is on but can't run without a location — a tap-to-grant line. Independent of the
     // calendar line: each launches its own dialog on tap, so nothing ever stacks two system
@@ -363,6 +377,9 @@ internal fun SmartspaceContent(
     // keeps today's compact pitch; a tall one gets lines a finger can hit without aiming. The lines
     // are measured by [BudgetedLines], never by a Column: a Column hands each line what the lines
     // above it left, so touch areas grown to 44 dp cut a two-line event to one line.
+    val clockRoom = constraints.maxWidth - 2 * with(LocalDensity.current) { (22 * scale).dp.roundToPx() }
+    val clockStyle = fittingClock(timeText, themedTextStyle(TextStyle(fontSize = (46 * scale).sp,
+        fontWeight = FontWeight.Medium, shadow = shadow)), clockRoom)
     BudgetedLines(
         modifier = Modifier
             // The lines fill the card's width so their hit areas do too; IntrinsicSize.Max keeps
@@ -377,12 +394,12 @@ internal fun SmartspaceContent(
             Text(
                 text = timeText,
                 color = ink,
-                style = themedTextStyle(TextStyle(fontSize = (46 * scale).sp, fontWeight = FontWeight.Medium, shadow = shadow)),
+                style = clockStyle, softWrap = false, overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
                 modifier = Modifier.testTag(SMARTSPACE_CLOCK_TAG),
             )
         }
-        if (merged) {
+        if (merged && (look.showDate || w != null || alarmText != null)) {
             val rowStyle = themedTextStyle(TextStyle(fontSize = (15 * scale).sp, shadow = shadow))
             // The row's date: the full one when the row has the width for all of it, else the month's short name.
             // The widths are those of the parts below (a dot with its padding, the alarm's icon and gap).
@@ -406,20 +423,20 @@ internal fun SmartspaceContent(
                 // whatever the width (issue #29: measured after the date, the alarm wrapped its time out of
                 // sight). Inside it the date is measured before the weather: the place gives way first (it
                 // alone, as before), then the date is cut, which the short form above should make rare.
-                Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                if (look.showDate || w != null) Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
                     if (w != null) {
                         TapTarget(onTap = openWeather, fillWidth = false, fillHeight = true, interactionSource = noIndication,
                             modifier = Modifier.weight(1f, fill = false)) {
                             WeatherLine(w, withCity = true, iconStyle = look.weatherIcon, iconSize = look.weatherIconSize, color = ink, textStyle = rowStyle)
                         }
-                        MiddleDot(scale, shadow, ink)
+                        if (look.showDate) MiddleDot(scale, shadow, ink)
                     }
-                    TapTarget(onTap = openCalendarDay, fillWidth = false, fillHeight = true, interactionSource = noIndication) {
+                    if (look.showDate) TapTarget(onTap = openCalendarDay, fillWidth = false, fillHeight = true, interactionSource = noIndication) {
                         Text(text = rowDate, color = ink, style = rowStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (alarmText != null) {
-                    MiddleDot(scale, shadow, ink)
+                    if (look.showDate || w != null) MiddleDot(scale, shadow, ink)
                     TapTarget(onTap = openAlarms, fillWidth = false, fillHeight = true, interactionSource = noIndication) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -451,7 +468,7 @@ internal fun SmartspaceContent(
                     )
                 }
             }
-            TapTarget(onTap = openCalendarDay, interactionSource = noIndication) {
+            if (look.showDate) TapTarget(onTap = openCalendarDay, interactionSource = noIndication) {
                 Text(
                     text = dateText,
                     color = ink,
@@ -482,7 +499,7 @@ internal fun SmartspaceContent(
             }
         }
         when {
-            !hasPermission -> TapTarget(
+            needsCalendar -> TapTarget(
                 onTap = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
                 interactionSource = noIndication,
                 modifier = Modifier.lineGap(2.dp),
@@ -565,6 +582,28 @@ internal fun SmartspaceContent(
 private const val DATE_FLAGS = DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or
     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR
 
+/** Keep a fitting clock exactly as drawn. Otherwise find the largest whole percentage that fits. */
+@Composable
+private fun fittingClock(text: String, style: TextStyle, width: Int): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val effective = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    return remember(text, effective, width, measurer) {
+        fun fits(percent: Int): Boolean {
+            val candidate = effective.copy(fontSize = style.fontSize * (percent / 100f))
+            return measurer.measure(text, candidate, softWrap = false, maxLines = 1).size.width <= width
+        }
+        if (fits(100)) style else {
+            var low = 60
+            var high = 99
+            while (low < high) {
+                val middle = (low + high + 1) / 2
+                if (fits(middle)) low = middle else high = middle - 1
+            }
+            style.copy(fontSize = style.fontSize * (low / 100f))
+        }
+    }
+}
+
 /** [this] with its font size and line height multiplied by [scale] (the widget's text-size setting). */
 private fun TextStyle.scaledBy(scale: Float): TextStyle =
     if (scale == 1f) this else copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
@@ -604,21 +643,22 @@ private fun WeatherLine(w: CurrentWeather, withCity: Boolean, iconStyle: String,
 /** Measure before composing the rows: a line left out has neither a touch target nor accessibility text. */
 @Composable
 private fun BoxWithConstraintsScope.ShortWidgetLines(
-    time: String, date: String, detail: String?, weather: CurrentWeather?, look: SmartspaceStyle,
+    time: String, date: String?, detail: String?, weather: CurrentWeather?, look: SmartspaceStyle,
     ink: Color, surface: Color, shadow: Shadow, openAlarms: () -> Unit, openDay: () -> Unit,
     detailTap: (() -> Unit)?, noIndication: MutableInteractionSource,
 ) {
     val density = LocalDensity.current
     val scale = 0.9f * look.textScale
     val side = (22 * scale).dp
-    val clockStyle = MaterialTheme.typography.headlineMedium.scaledBy(look.textScale).copy(shadow = shadow)
     val bodyStyle = MaterialTheme.typography.bodySmall.scaledBy(look.textScale).copy(shadow = shadow)
     val measurer = rememberTextMeasurer()
     val width = (constraints.maxWidth - 2 * with(density) { side.roundToPx() }).coerceAtLeast(0)
+    val clockStyle = fittingClock(time, MaterialTheme.typography.headlineMedium.scaledBy(look.textScale).copy(shadow = shadow), width)
     fun textHeight(text: String, style: TextStyle) = measurer.measure(
         text, style, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = width),
     ).size.height
-    val natural = mutableListOf(textHeight(time, clockStyle), textHeight(date, bodyStyle))
+    val natural = mutableListOf(textHeight(time, clockStyle))
+    if (date != null) natural += textHeight(date, bodyStyle)
     if (detail != null) {
         natural += textHeight(detail, bodyStyle)
     } else if (weather != null) {
@@ -650,12 +690,13 @@ private fun BoxWithConstraintsScope.ShortWidgetLines(
     ) {
         fun row(index: Int) = Modifier.height(with(density) { heights[index].toDp() })
         TapTarget(openAlarms, row(0), interactionSource = noIndication) {
-            Text(time, color = ink, style = clockStyle, maxLines = 1, modifier = Modifier.testTag(SMARTSPACE_CLOCK_TAG))
+            Text(time, color = ink, style = clockStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(SMARTSPACE_CLOCK_TAG))
         }
-        if (heights.size >= 2) TapTarget(openDay, row(1), interactionSource = noIndication) {
+        if (date != null && heights.size >= 2) TapTarget(openDay, row(1), interactionSource = noIndication) {
             Text(date, color = ink, style = bodyStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (heights.size == 3) TapTarget(detailTap, row(2), interactionSource = noIndication) {
+        val detailIndex = if (date == null) 1 else 2
+        if (heights.size > detailIndex) TapTarget(detailTap, row(detailIndex), interactionSource = noIndication) {
             val detailInk = ink.copy(alpha = 0.85f)
             if (weather != null) {
                 WeatherLine(weather, withCity = false, iconStyle = look.weatherIcon, iconSize = look.weatherIconSize,

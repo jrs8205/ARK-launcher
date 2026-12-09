@@ -8,6 +8,8 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -77,16 +79,19 @@ class SmartspaceMergedRowTest {
     )
     private val weather = CurrentWeather(temperatureC = 1.0, weatherCode = 3, city = "Oulu", fetchedAt = 0L)
 
-    private fun show(width: Int, shown: SmartspaceState = state, withAlarm: Boolean = true) {
+    private fun show(width: Int, shown: SmartspaceState = state, withAlarm: Boolean = true, height: Int = 200,
+        look: SmartspaceStyle = SmartspaceStyle()) {
         if (withAlarm) {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val intent = PendingIntent.getBroadcast(context, 0, Intent("alarm"), PendingIntent.FLAG_IMMUTABLE)
             alarms.setAlarmClock(AlarmManager.AlarmClockInfo(alarmAt, intent), intent)
         }
         compose.setContent {
-            Box(Modifier.size(width.dp, 200.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSmartspaceStyle provides look) {
+            Box(Modifier.size(width.dp, height.dp)) {
                 SmartspaceContent(shown, onRefresh = {}, onOpenWeatherApp = {}, modifier = Modifier.fillMaxSize(), clock = { now })
             }
+        }
         }
         compose.waitForIdle()
     }
@@ -114,6 +119,60 @@ class SmartspaceMergedRowTest {
     }
 
     private fun widthPx(dp: Int) = with(Density(context)) { dp.dp.toPx() }
+
+    @Test fun hiddenDateLeavesTheCompactAlarmWholeWithoutASeparator() {
+        show(200, look = SmartspaceStyle(showDate = false))
+        compose.onNodeWithText(fullDate).assertDoesNotExist()
+        compose.onNodeWithText(shortDate).assertDoesNotExist()
+        compose.onNodeWithText("·").assertDoesNotExist()
+        assertWhole(alarmText)
+    }
+
+    @Test fun disabledLinesLeaveOnlyTheClockInBothTallerLayouts() {
+        var height by androidx.compose.runtime.mutableIntStateOf(200)
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = PendingIntent.getBroadcast(context, 0, Intent("alarm"), PendingIntent.FLAG_IMMUTABLE)
+        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(alarmAt, intent), intent)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSmartspaceStyle provides
+                SmartspaceStyle(showDate = false, showEvents = false, showAlarm = false)) {
+                Box(Modifier.size(260.dp, height.dp)) {
+                    SmartspaceContent(state, {}, {}, Modifier.fillMaxSize(), clock = { now })
+                }
+            }
+        }
+        for (h in listOf(200, 300)) {
+            compose.runOnIdle { height = h }
+            assertThat(compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()).hasSize(1)
+            compose.onNodeWithText(alarmText).assertDoesNotExist()
+            compose.onNodeWithText(event.title, substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test fun theTwelveHourClockFitsHalfASixColumnGrid() {
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "12")
+        show(180)
+        assertWhole(android.text.format.DateFormat.getTimeFormat(context).format(Date(now)))
+    }
+
+    @Test fun theShortClockFitsAtLargeText() {
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "12")
+        show(180, height = 115, look = SmartspaceStyle(textScale = 1.4f))
+        assertWhole(android.text.format.DateFormat.getTimeFormat(context).format(Date(now)))
+    }
+
+    @Test fun theSpaciousTwelveHourClockFits() {
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "12")
+        show(180, height = 300)
+        assertWhole(android.text.format.DateFormat.getTimeFormat(context).format(Date(now)))
+    }
+
+    @Test fun aFittingTwentyFourHourClockKeepsItsFont() {
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "24")
+        show(180)
+        assertWhole("12:14")
+        assertThat(layoutOf(textNode("12:14")).layoutInput.style.fontSize.value).isEqualTo(46f * 0.9f)
+    }
 
     @Test fun theTestsDatesDiffer() {
         assertThat(shortDate).isNotEqualTo(fullDate)

@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Folders open</string>
     <string name="settings_folder_open_by_icon">By the icon</string>
     <string name="settings_folder_open_middle">In the middle of the screen</string>
+    <string name="settings_clock_widget_show_date">Show the date</string>
+    <string name="settings_clock_widget_show_alarm">Show the next alarm</string>
+    <string name="settings_clock_widget_show_events">Show calendar events</string>
+    <string name="settings_clock_widget_date_format">Date format</string>
+    <string name="settings_clock_widget_date_automatic">Automatic</string>
+    <string name="settings_clock_widget_date_short">Short</string>
+    <string name="settings_clock_widget_date_numbers">Numbers</string>
 </resources>

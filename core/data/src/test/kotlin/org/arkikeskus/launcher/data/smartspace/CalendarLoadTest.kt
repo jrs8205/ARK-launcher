@@ -48,6 +48,8 @@ class CalendarLoadTest {
     class FakeCalendar : ContentProvider() {
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor {
+            queries.incrementAndGet()
+            beforeQuery?.invoke()
             val cursor = MatrixCursor(projection)
             if (selection?.contains("${CalendarContract.Instances.ALL_DAY} = 1") == true) {
                 rows.forEachIndexed { i, (title, begin, end) -> cursor.addRow(arrayOf<Any>(i.toLong(), title, begin, end, 1)) }
@@ -60,7 +62,43 @@ class CalendarLoadTest {
         override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 
         companion object {
+            val queries = java.util.concurrent.atomic.AtomicInteger()
+            @Volatile var beforeQuery: (() -> Unit)? = null
             var rows: List<Triple<String, Long, Long>> = emptyList()
+        }
+    }
+
+    @Test fun aProfileWithCalendarOffDoesNotRegisterOrReadEvenAfterRefresh() = kotlinx.coroutines.runBlocking {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_CALENDAR)
+        Robolectric.buildContentProvider(FakeCalendar::class.java).create(ProviderInfo().apply { authority = CalendarContract.AUTHORITY })
+        val repository = CalendarRepository(context, scope)
+        FakeCalendar.queries.set(0)
+        repository.selectProfile(null)
+        repository.refresh().join()
+        assertThat(FakeCalendar.queries.get()).isEqualTo(0)
+        assertThat(shadowOf(context.contentResolver).getContentObservers(CalendarContract.CONTENT_URI)).isEmpty()
+    }
+
+    @Test fun switchingOffDiscardsTheReadAlreadyInTheProvider() = kotlinx.coroutines.runBlocking {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_CALENDAR)
+        Robolectric.buildContentProvider(FakeCalendar::class.java).create(ProviderInfo().apply { authority = CalendarContract.AUTHORITY })
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        FakeCalendar.rows = listOf(Triple("Old profile", System.currentTimeMillis(), System.currentTimeMillis() + 86400000))
+        FakeCalendar.beforeQuery = { entered.countDown(); check(finish.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
+        val repository = CalendarRepository(context, scope)
+        try {
+            repository.selectProfile(1L)
+            val read = repository.refresh()
+            check(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            repository.selectProfile(null)
+            finish.countDown()
+            read.join()
+            assertThat(repository.events.value).isEmpty()
+            assertThat(shadowOf(context.contentResolver).getContentObservers(CalendarContract.CONTENT_URI)).isEmpty()
+        } finally {
+            finish.countDown()
+            FakeCalendar.beforeQuery = null
         }
     }
 
@@ -75,7 +113,7 @@ class CalendarLoadTest {
         Robolectric.buildContentProvider(FakeCalendar::class.java).create(ProviderInfo().apply { authority = CalendarContract.AUTHORITY })
         val repository = CalendarRepository(context, scope)
 
-        repository.refresh()
+        repository.selectProfile(1L)
         val deadline = System.currentTimeMillis() + 5_000
         while (repository.events.value.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
 

@@ -72,6 +72,7 @@ internal fun ChoicePicker(
     selected: String,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
+    example: ((String) -> String)? = null,
 ) {
     val p = LocalExpressivePalette.current
     AlertDialog(
@@ -89,11 +90,10 @@ internal fun ChoicePicker(
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            stringResource(labelRes),
-                            color = if (selected == value) p.accent else p.text,
-                            fontSize = 16.sp,
-                        )
+                        Column {
+                            Text(stringResource(labelRes), color = if (selected == value) p.accent else p.text, fontSize = 16.sp)
+                            if (example != null) Text(example(value), color = p.text, fontSize = 14.sp)
+                        }
                     }
                 }
             }

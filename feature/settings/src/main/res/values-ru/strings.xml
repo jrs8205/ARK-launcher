@@ -349,4 +349,11 @@
     <string name="settings_folder_open">Открывать папки</string>
     <string name="settings_folder_open_by_icon">Рядом со значком</string>
     <string name="settings_folder_open_middle">В центре экрана</string>
+    <string name="settings_clock_widget_show_date">Показывать дату</string>
+    <string name="settings_clock_widget_show_alarm">Показывать следующий будильник</string>
+    <string name="settings_clock_widget_show_events">Показывать события календаря</string>
+    <string name="settings_clock_widget_date_format">Формат даты</string>
+    <string name="settings_clock_widget_date_automatic">Автоматически</string>
+    <string name="settings_clock_widget_date_short">Краткий</string>
+    <string name="settings_clock_widget_date_numbers">Цифрами</string>
 </resources>

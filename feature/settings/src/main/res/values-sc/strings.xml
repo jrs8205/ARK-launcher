@@ -341,4 +341,11 @@
     <string name="settings_folder_open">Abertura de sas cartellas</string>
     <string name="settings_folder_open_by_icon">A canta de s’icona</string>
     <string name="settings_folder_open_middle">In mesu de s’ischermu</string>
+    <string name="settings_clock_widget_show_date">Ammustra sa data</string>
+    <string name="settings_clock_widget_show_alarm">Ammustra s’isvèllia imbeniente</string>
+    <string name="settings_clock_widget_show_events">Ammustra sos eventos de su calendàriu</string>
+    <string name="settings_clock_widget_date_format">Formadu de sa data</string>
+    <string name="settings_clock_widget_date_automatic">Automàticu</string>
+    <string name="settings_clock_widget_date_short">Curtzu</string>
+    <string name="settings_clock_widget_date_numbers">In nùmeros</string>
 </resources>

@@ -94,6 +94,38 @@ class ClockTest {
         compose.onNodeWithTag("time").assertTextEquals(london)
     }
 
+    @Test fun theWidgetUsesThePersistedCalendarSwitchFromItsFirstRefresh() {
+        val scope = TestScope()
+        val wiring = ProductionWiring(context, scope, inMemorySettings = true)
+        val calendar = CalendarRepository(context, scope.backgroundScope)
+        val store = androidx.lifecycle.ViewModelStore()
+        fun observers() = org.robolectric.Shadows.shadowOf(context.contentResolver)
+            .getContentObservers(android.provider.CalendarContract.CONTENT_URI)
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        try {
+            whileTheMainLooperTurns { wiring.settingsRepository.setClockShowEvents(false) }
+            val model = SmartspaceViewModel(calendar, WeatherRepository(context, scope.backgroundScope),
+                wiring.settingsRepository, wiring.appRepository)
+            store.put("clock", model)
+            model.refresh()
+            whileTheMainLooperTurns { calendar.refresh().join() }
+            assertThat(observers()).isEmpty()
+            whileTheMainLooperTurns { wiring.settingsRepository.setClockShowEvents(true) }
+            compose.waitUntil(5_000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                observers().isNotEmpty()
+            }
+            whileTheMainLooperTurns { wiring.settingsRepository.setClockShowEvents(false) }
+            compose.waitUntil(5_000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                observers().isEmpty()
+            }
+        } finally {
+            store.clear()
+            wiring.close()
+        }
+    }
+
     /** The big smartspace clock, which kept one formatter per UTC hour, follows the zone at once. */
     @Test fun theSmartspaceClockFollowsATimeZoneChange() {
         val testScope = TestScope()

@@ -21,6 +21,7 @@ import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.data.search.RawContact
 import org.arkikeskus.launcher.model.HomeProfile
 import org.arkikeskus.launcher.model.IconShape
+import org.arkikeskus.launcher.model.ClockDateFormat
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.WallpaperLook
@@ -123,6 +124,10 @@ class SettingsRepository @Inject constructor(
             dockDrawerButton = DockDrawerButton.fromId(p[Keys.DOCK_DRAWER_BUTTON]),
             drawerOpenHaptic = p[Keys.DRAWER_OPEN_HAPTIC] ?: false,
             centerHomeFolders = p[Keys.CENTER_HOME_FOLDERS] ?: false,
+            clockShowDate = p[Keys.CLOCK_SHOW_DATE] ?: true,
+            clockShowAlarm = p[Keys.CLOCK_SHOW_ALARM] ?: true,
+            clockShowEvents = p[Keys.CLOCK_SHOW_EVENTS] ?: true,
+            clockDateFormat = ClockDateFormat.fromId(p[Keys.CLOCK_DATE_FORMAT]),
             folderLabelColor = p[Keys.FOLDER_LABEL_COLOR],
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
             showPageIndicator = p[Keys.SHOW_PAGE_INDICATOR] ?: true,
@@ -655,6 +660,11 @@ class SettingsRepository @Inject constructor(
     suspend fun setDockDrawerButton(value: DockDrawerButton) = edit { it[Keys.DOCK_DRAWER_BUTTON] = value.id }
     suspend fun setDrawerOpenHaptic(value: Boolean) = edit { it[Keys.DRAWER_OPEN_HAPTIC] = value }
     suspend fun setCenterHomeFolders(value: Boolean) = edit { it[Keys.CENTER_HOME_FOLDERS] = value }
+    suspend fun setClockShowDate(value: Boolean) = edit { it[Keys.CLOCK_SHOW_DATE] = value }
+    suspend fun setClockShowAlarm(value: Boolean) = edit { it[Keys.CLOCK_SHOW_ALARM] = value }
+    suspend fun setClockShowEvents(value: Boolean) = edit { it[Keys.CLOCK_SHOW_EVENTS] = value }
+    suspend fun setClockDateFormat(value: ClockDateFormat) = edit { it[Keys.CLOCK_DATE_FORMAT] = value.id }
+
     suspend fun setFolderLabelColor(value: Int?) = edit {
         if (value == null) it.remove(Keys.FOLDER_LABEL_COLOR) else it[Keys.FOLDER_LABEL_COLOR] = value
     }
@@ -1136,6 +1146,10 @@ class SettingsRepository @Inject constructor(
         val DOCK_DRAWER_BUTTON = stringPreferencesKey("dock_drawer_button")
         val DRAWER_OPEN_HAPTIC = booleanPreferencesKey("drawer_open_haptic")
         val CENTER_HOME_FOLDERS = booleanPreferencesKey("center_home_folders")
+        val CLOCK_SHOW_DATE = booleanPreferencesKey("clock_show_date")
+        val CLOCK_SHOW_ALARM = booleanPreferencesKey("clock_show_alarm")
+        val CLOCK_SHOW_EVENTS = booleanPreferencesKey("clock_show_events")
+        val CLOCK_DATE_FORMAT = stringPreferencesKey("clock_date_format")
         val FOLDER_LABEL_COLOR = intPreferencesKey("folder_label_color")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
         val SHOW_PAGE_INDICATOR = booleanPreferencesKey("show_page_indicator")
@@ -1296,7 +1310,7 @@ class SettingsRepository @Inject constructor(
          *  registered type — a wrong-typed value in an edited/corrupted backup would otherwise be
          *  stored under the same key name and crash every settings read with a ClassCastException. */
         val BOOLEAN_KEYS = setOf(
-            "center_home_folders",
+            "center_home_folders", "clock_show_date", "clock_show_alarm", "clock_show_events",
             "drawer_open_haptic",
             "dock_enabled", "show_drawer_search", "swipe_up_drawer", "swipe_down_notif", "folder_swipe_first_app",
             "hide_home_apps_from_drawer", "widget_inset_like_icons",
@@ -1311,6 +1325,7 @@ class SettingsRepository @Inject constructor(
             "weather_icon_large", "wallpaper_scroll", "hide_private_space_locked", "charging_animation",
         )
         val STRING_KEYS = setOf(
+            "clock_date_format",
             "dock_drawer_button",
             "dock_favorites", "hidden_apps", "custom_labels", "drawer_folders",
             "notif_widget_count_style", "icon_pack_package", "left_swipe_app_key", "weather_app_key", "home_page_marker",

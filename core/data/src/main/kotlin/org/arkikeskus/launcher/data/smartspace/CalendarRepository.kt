@@ -7,6 +7,7 @@ import android.database.ContentObserver
 import android.provider.CalendarContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +18,6 @@ import kotlinx.coroutines.sync.withLock
 import org.arkikeskus.launcher.data.di.ApplicationScope
 import java.util.TimeZone
 import javax.inject.Inject
-import javax.inject.Singleton
 
 /** How far ahead the smartspace widget looks for the next calendar event. */
 private const val LOOKAHEAD_MS = 7L * 24 * 60 * 60 * 1000
@@ -42,7 +42,6 @@ internal fun instanceWindowStart(now: Long, allDay: Boolean): Long = if (allDay)
  * calendar provider, re-queried when the calendar data changes (ContentObserver) or [refresh] is
  * called (resume / permission grant). Emits an empty list while READ_CALENDAR isn't granted.
  */
-@Singleton
 class CalendarRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
@@ -50,43 +49,61 @@ class CalendarRepository @Inject constructor(
     private val _events = MutableStateFlow<List<CalendarEvent>>(emptyList())
     val events: StateFlow<List<CalendarEvent>> = _events.asStateFlow()
 
-    private val observer = object : ContentObserver(null) {
-        override fun onChange(selfChange: Boolean) = refresh()
-    }
-    private var observing = false
-
-    /** Serializes refreshes: ContentObserver bursts + resume/grant refreshes would otherwise run
-     *  concurrent jobs whose out-of-order completions could leave [_events] a stale snapshot. */
+    private val lock = Any()
+    private var profile: Long? = null
+    private var generation = 0L
+    private var observer: ContentObserver? = null
     private val refreshMutex = Mutex()
 
     fun hasPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    fun refresh() {
-        scope.launch(Dispatchers.IO) {
+    /** An in-flight provider call can return long after a switch, even back to the same profile. */
+    fun selectProfile(selected: Long?) {
+        synchronized(lock) {
+            if (selected == profile) return
+            profile = selected
+            generation++
+            stopObserving()
+            _events.value = emptyList()
+        }
+        if (selected != null) refresh()
+    }
+
+    private fun stopObserving() {
+        observer?.let { context.contentResolver.unregisterContentObserver(it) }
+        observer = null
+    }
+
+    fun refresh(): Job {
+        val requested = synchronized(lock) { generation }
+        return scope.launch(Dispatchers.IO) {
             refreshMutex.withLock {
-                if (!hasPermission()) {
-                    _events.value = emptyList() // a revoked permission really does clear the data
-                    return@withLock
+                synchronized(lock) {
+                    if (profile == null || generation != requested) return@launch
+                    if (!hasPermission()) {
+                        stopObserving()
+                        _events.value = emptyList()
+                        return@launch
+                    }
+                    if (observer == null) {
+                        val listener = object : ContentObserver(null) {
+                            override fun onChange(selfChange: Boolean) { refresh() }
+                        }
+                        runCatching { context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, listener) }
+                            .onSuccess { observer = listener }
+                    }
                 }
-                // Register lazily on the first permitted refresh — registering without the permission
-                // would be pointless (no data) and the observer lives for the process lifetime anyway.
-                // Flag only after the platform call succeeded, or a transient failure would skip
-                // registration forever.
-                if (!observing) {
-                    runCatching {
-                        context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
-                    }.onSuccess { observing = true }
+                // Provider I/O never holds the switch lock. Keep a good snapshot on transient errors.
+                val timed = runCatching { queryInstances(allDay = false) }.getOrNull() ?: return@launch
+                if (synchronized(lock) { generation != requested }) return@launch
+                val allDay = runCatching { queryInstances(allDay = true) }.getOrNull() ?: return@launch
+                synchronized(lock) {
+                    if (generation == requested && hasPermission()) _events.value = timed + allDay
                 }
-                // A failed query keeps the previous good events (a transient provider error must not
-                // blank an event the user was already seeing); the next change/resume retries anyway.
-                runCatching { query() }.onSuccess { _events.value = it }
             }
         }
     }
-
-    private fun query(): List<CalendarEvent> =
-        queryInstances(allDay = false) + queryInstances(allDay = true)
 
     private fun queryInstances(allDay: Boolean): List<CalendarEvent> {
         val now = System.currentTimeMillis()

@@ -349,4 +349,11 @@
     <string name="settings_folder_open">Otwieranie folderów</string>
     <string name="settings_folder_open_by_icon">Przy ikonie</string>
     <string name="settings_folder_open_middle">Na środku ekranu</string>
+    <string name="settings_clock_widget_show_date">Pokazuj datę</string>
+    <string name="settings_clock_widget_show_alarm">Pokazuj następny alarm</string>
+    <string name="settings_clock_widget_show_events">Pokazuj wydarzenia w kalendarzu</string>
+    <string name="settings_clock_widget_date_format">Format daty</string>
+    <string name="settings_clock_widget_date_automatic">Automatyczny</string>
+    <string name="settings_clock_widget_date_short">Krótki</string>
+    <string name="settings_clock_widget_date_numbers">Liczbowy</string>
 </resources>

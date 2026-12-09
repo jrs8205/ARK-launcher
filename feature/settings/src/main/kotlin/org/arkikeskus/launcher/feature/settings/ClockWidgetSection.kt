@@ -15,6 +15,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import org.arkikeskus.launcher.model.ClockDateFormat
+import org.arkikeskus.launcher.ui.clockDateText
+import org.arkikeskus.launcher.ui.expressive.ExpressiveActionRow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +64,33 @@ internal fun ClockWidgetLookRows(s: LauncherSettings, actions: SettingsActions) 
             valueRange = SettingsRepository.MIN_SMARTSPACE_TEXT_SCALE..SettingsRepository.MAX_SMARTSPACE_TEXT_SCALE,
             valueText = percentText,
         )
+    }
+    SettingRow("C6") {
+        SwitchRow(stringResource(R.string.settings_clock_widget_show_date), s.clockShowDate, actions::setClockShowDate)
+    }
+    SettingRow("C7") {
+        SwitchRow(stringResource(R.string.settings_clock_widget_show_alarm), s.clockShowAlarm, actions::setClockShowAlarm)
+    }
+    SettingRow("C8") {
+        SwitchRow(stringResource(R.string.settings_clock_widget_show_events), s.clockShowEvents, actions::setClockShowEvents)
+    }
+    val formats = listOf(
+        ClockDateFormat.AUTOMATIC.id to R.string.settings_clock_widget_date_automatic,
+        ClockDateFormat.SHORT.id to R.string.settings_clock_widget_date_short,
+        ClockDateFormat.NUMBERS.id to R.string.settings_clock_widget_date_numbers,
+    )
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    SettingRow("C9") {
+        ExpressiveActionRow(label = stringResource(R.string.settings_clock_widget_date_format),
+            description = stringResource(formats.first { it.first == s.clockDateFormat.id }.second)) { choosing = true }
+    }
+    if (choosing) {
+        val today = System.currentTimeMillis()
+        val context = LocalContext.current
+        ChoicePicker(R.string.settings_clock_widget_date_format, formats, s.clockDateFormat.id,
+            onPick = { actions.setClockDateFormat(ClockDateFormat.fromId(it)); choosing = false },
+            example = { clockDateText(context, today, ClockDateFormat.fromId(it)) },
+            onDismiss = { choosing = false })
     }
 }
 

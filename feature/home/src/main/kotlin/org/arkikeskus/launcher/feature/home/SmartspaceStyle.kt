@@ -50,6 +50,7 @@ import androidx.core.text.util.LocalePreferences
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.arkikeskus.launcher.data.smartspace.WeatherCodes
 import org.arkikeskus.launcher.data.smartspace.WeatherKind
+import org.arkikeskus.launcher.model.ClockDateFormat
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.compositeOver
 import org.arkikeskus.launcher.model.contentIsDarkOn
@@ -72,6 +73,10 @@ import kotlin.math.sin
 data class SmartspaceStyle(
     val backgroundColor: Int? = null,
     val backgroundOpacity: Float = LauncherSettings.DEFAULT_SMARTSPACE_BACKGROUND,
+    val showDate: Boolean = true,
+    val showAlarm: Boolean = true,
+    val showEvents: Boolean = true,
+    val dateFormat: ClockDateFormat = ClockDateFormat.AUTOMATIC,
     val textScale: Float = 1f,
     val weatherIcon: String = LauncherSettings.WEATHER_ICON_EMOJI,
     /** The icon's size, a choice of its own for every style: one of [LauncherSettings.WEATHER_SIZES]. */
@@ -82,6 +87,10 @@ data class SmartspaceStyle(
 fun LauncherSettings.smartspaceStyle(): SmartspaceStyle = SmartspaceStyle(
     backgroundColor = smartspaceBackgroundColor,
     backgroundOpacity = smartspaceBackgroundOpacity,
+    showDate = clockShowDate,
+    showAlarm = clockShowAlarm,
+    showEvents = clockShowEvents,
+    dateFormat = clockDateFormat,
     textScale = smartspaceTextScale,
     weatherIcon = weatherIconStyle,
     weatherIconSize = weatherIconSize,

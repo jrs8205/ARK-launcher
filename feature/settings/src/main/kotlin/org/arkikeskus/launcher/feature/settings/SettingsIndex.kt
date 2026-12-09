@@ -193,6 +193,10 @@ internal object SettingsIndex {
             row("C1", c, R.string.settings_clock_widget_color)
             row("C2", c, R.string.settings_clock_widget_opacity)
             row("C3", c, R.string.settings_clock_widget_text_size)
+            row("C6", c, R.string.settings_clock_widget_show_date)
+            row("C7", c, R.string.settings_clock_widget_show_alarm)
+            row("C8", c, R.string.settings_clock_widget_show_events)
+            row("C9", c, R.string.settings_clock_widget_date_format)
             row("C4", c, R.string.settings_weather_icon, fallback = "H18")
             row("C5", c, R.string.settings_weather_icon_size, fallback = "H18")
             row("H19", c, R.string.settings_weather_app, fallback = "H18")
@@ -332,7 +336,7 @@ private val PER_PROFILE_ROWS: Set<String> = setOf(
     "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8",
     "A1", "A2", "A3", "A4", "A6", "A23", "A7", "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15", "A16",
     "H5", "A5", "H6", "F7", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21",
-    "C1", "C2", "C3", "C4", "C5", "H16", "H17",
+    "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "H16", "H17",
     "I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8",
     "G4",
     "H14", "H15", "H26", "H27",

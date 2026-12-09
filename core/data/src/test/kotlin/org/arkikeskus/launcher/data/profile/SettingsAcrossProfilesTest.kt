@@ -57,6 +57,25 @@ class SettingsAcrossProfilesTest {
         assertThat(settings.settings.first().dockDrawerButton.id).isEqualTo("middle")
     }
 
+    @Test fun folderPositionAndClockLinesRoundTripOnlyForTheShownProfile() = runTest {
+        val choices = mapOf("center_home_folders" to true, "clock_show_date" to false,
+            "clock_show_alarm" to false, "clock_show_events" to false, "clock_date_format" to "numbers")
+        settings.importRaw(choices)
+        assertThat(settings.exportRaw()).containsAtLeastEntriesIn(choices)
+        store.create("Other", copyOf = null)
+        store.setActive(2)
+        val other = settings.settings.first()
+        assertThat(other.centerHomeFolders).isFalse()
+        assertThat(other.clockShowDate && other.clockShowAlarm && other.clockShowEvents).isTrue()
+        settings.importRaw(mapOf("clock_date_format" to "unknown"))
+        assertThat(settings.settings.first().clockDateFormat.id).isEqualTo("automatic")
+        store.setActive(1)
+        val original = settings.settings.first()
+        assertThat(original.centerHomeFolders).isTrue()
+        assertThat(listOf(original.clockShowDate, original.clockShowAlarm, original.clockShowEvents)).containsExactly(false, false, false)
+        assertThat(original.clockDateFormat.id).isEqualTo("numbers")
+    }
+
     @Test fun theSettingsNameTheirProfile() = runTest {
         assertThat(settings.settings.first().homeProfileId).isEqualTo(HomeProfile.FIRST_ID)
 

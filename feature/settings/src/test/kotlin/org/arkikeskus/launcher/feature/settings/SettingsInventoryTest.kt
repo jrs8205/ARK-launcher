@@ -6,6 +6,12 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
+import org.arkikeskus.launcher.model.ClockDateFormat
+import org.arkikeskus.launcher.ui.clockDateText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -101,6 +107,25 @@ class SettingsInventoryTest {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("setting-") == true
     }
 
+    @Test fun theDatePickerPairsEachNameWithTodaysExampleAndWritesTheChoice() {
+        val actions = RecordedActions()
+        compose.setContent {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                ClockWidgetLookRows(LauncherSettings(), actions.actions)
+            }
+        }
+        compose.onNodeWithText("Date format").performScrollTo().performClick()
+        val now = System.currentTimeMillis()
+        for ((choice, name) in listOf(ClockDateFormat.AUTOMATIC to "Automatic", ClockDateFormat.SHORT to "Short",
+            ClockDateFormat.NUMBERS to "Numbers")) {
+            val example = clockDateText(RuntimeEnvironment.getApplication(), now, choice)
+            val row = compose.onNode(hasText(name) and hasText(example) and hasClickAction())
+            row.assertExists()
+            if (choice == ClockDateFormat.NUMBERS) row.performClick()
+        }
+        assertThat(actions.calls).containsExactly("setClockDateFormat" to listOf<Any?>(ClockDateFormat.NUMBERS))
+    }
+
     /** The ids of the rows on the page, in the order they are laid out. */
     private fun shownIds(): List<String> =
         compose.onAllNodes(isSettingRow, useUnmergedTree = true).fetchSemanticsNodes()
@@ -139,6 +164,8 @@ class SettingsInventoryTest {
             "A20" to "settings_sort_drawer_folders", "A21" to "settings_mix_drawer_folders",
             "H18" to "settings_show_weather", "C1" to "settings_clock_widget_color",
             "C2" to "settings_clock_widget_opacity", "C3" to "settings_clock_widget_text_size",
+            "C6" to "settings_clock_widget_show_date", "C7" to "settings_clock_widget_show_alarm",
+            "C8" to "settings_clock_widget_show_events", "C9" to "settings_clock_widget_date_format",
             "C4" to "settings_weather_icon", "C5" to "settings_weather_icon_size", "H19" to "settings_weather_app",
             "H20" to "settings_network_place_names", "H21" to "settings_notif_widget_count",
             "H22" to "settings_people_privacy", "H23" to "settings_people_show_apps", "H24" to "settings_people_batch",
