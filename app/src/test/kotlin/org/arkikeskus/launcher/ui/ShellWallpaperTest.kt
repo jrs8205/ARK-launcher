@@ -87,6 +87,29 @@ class ShellWallpaperTest {
         return layouts.single().layoutInput.style.color
     }
 
+    @Test
+    @Config(sdk = [33, 34])
+    fun openingTheDrawerAsksTheViewForThePlatformsTick() {
+        val ticks = mutableListOf<Int>()
+        val recording = object : View(compose.activity) {
+            override fun performHapticFeedback(feedbackConstant: Int): Boolean = ticks.add(feedbackConstant)
+        }
+        val settings = LauncherSettings(drawerOpenHaptic = true, dockDrawerButton = DockDrawerButton.END,
+            defaultReminderDismissed = true)
+        val frame = HomeUiState(settings = settings, loaded = true, homeProfileId = 1)
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                CompositionLocalProvider(LocalView provides recording) {
+                    LauncherShell(frame, settings, onManageProfiles = {}, homeSignals = emptyFlow(), onOpenSettings = {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Apps").performClick()
+        compose.runOnIdle {
+            assertThat(ticks).containsExactly(if (Build.VERSION.SDK_INT < 34) HapticFeedbackConstants.CLOCK_TICK else HapticFeedbackConstants.SEGMENT_TICK)
+        }
+    }
+
     @Test fun aFullPageOffersLockFromTheDots() = menuFromFullPage("homeMenuPageDots", false)
 
     @Test fun aFullLockedPageOffersUnlockFromTheStatusBar() = menuFromFullPage("homeMenuStatusBar", true)
