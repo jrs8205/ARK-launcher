@@ -233,6 +233,21 @@ class WidgetPinSizingTest {
 
     /** Issue #24: the space the user put under the dock comes off the grid in the estimate too, else a
      *  request that starts the launcher's process would be measured for a grid taller than home's. */
+    @Test fun topSpaceChangesMeasuredAndEstimatedGridTogether() {
+        val settings = listOf(0, 26, 48).map { LauncherSettings(dockTopSpace = it) }
+        val baseline = mutableMapOf<Int, Float>()
+        measureHome(listOf(1, 2).flatMap { pages -> settings.map { it to pages } }) { s, pages, real ->
+            val start = baseline.getOrPut(pages) { real.heightDp }
+            assertThat((start - real.heightDp) * s.homeRows).isWithin(1.1f).of(s.dockTopSpace.toFloat())
+            val before = estimateOf(settings.first(), pages)
+            assertThat((before.heightDp - estimateOf(s, pages).heightDp) * s.homeRows)
+                .isWithin(0.01f).of(s.dockTopSpace.toFloat())
+        }
+        val cached = HomeCellSize().apply { publish(75f, 75f, 4, 6, chrome = chromeOf(settings.first())) }
+        assertThat(cached.cellFor(4, 6, chrome = chromeOf(settings.last()))).isNull()
+        assertThat(chromeOf(settings.first().copy(dockEnabled = false))).isEqualTo(chromeOf(settings.last().copy(dockEnabled = false)))
+    }
+
     @Test fun theEstimateLeavesRoomForTheSpaceBelowTheDock() {
         val plain = estimateOf(LauncherSettings(homeColumns = 4, homeRows = 6))
         val lifted = estimateOf(LauncherSettings(homeColumns = 4, homeRows = 6, dockBottomSpacing = 48))
@@ -323,14 +338,14 @@ class WidgetPinSizingTest {
                     onRemoveFromHome = {}, onOpenFolder = { _, _ -> }, onLaunchShortcut = {}, onRemoveShortcut = {},
                     onCreateFolder = { _, _ -> }, onAddToFolder = { _, _ -> }, onEmptyAreaMenu = { _, _ -> },
                     cellSize = cellSize, chrome = workspaceChrome(settings, pageCount, LocalDensity.current.fontScale, dockApps.size),
-                    modifier = Modifier.weight(1f).fillMaxWidth().homeWorkspacePadding(settings.showStatusBar, dockShown = settings.dockEnabled),
+                    modifier = Modifier.weight(1f).fillMaxWidth().homeWorkspacePadding(settings.showStatusBar, settings.dockEnabled, settings.dockTopSpace.dp),
                 )
                 if (settings.dockEnabled) {
                     Dock(
                         entries = dockApps.mapIndexed { i, app -> DockApp(i + 1L, app) }, badges = emptyMap(), badgeShowCount = false, badgeScale = 1f,
                         showLabels = settings.showDockLabels, backgroundAlpha = 0.35f, locked = false,
                         dragController = drag, onAppClick = {}, onReorder = {}, onMoveToHome = { _, _, _, _ -> },
-                        modifier = Modifier.fillMaxWidth().homeDockPadding(),
+                        modifier = Modifier.fillMaxWidth().homeDockPadding(topSpace = settings.dockTopSpace.dp),
                     )
                 }
             }

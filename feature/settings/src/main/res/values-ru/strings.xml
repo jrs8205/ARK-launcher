@@ -339,4 +339,5 @@
     <string name="settings_profile_row_mark">Задаётся отдельно для каждого профиля</string>
     <string name="settings_drawer_open_haptic">Вибрация при открытии списка приложений</string>
     <string name="settings_folder_label_color">Цвет названий в папках</string>
+    <string name="settings_dock_top_space">Отступ над док-панелью</string>
 </resources>

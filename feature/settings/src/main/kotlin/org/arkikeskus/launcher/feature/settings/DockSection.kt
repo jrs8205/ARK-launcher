@@ -43,6 +43,12 @@ internal fun DockRows(s: LauncherSettings, actions: SettingsActions) {
     SettingRow("D5") {
         DockBottomSpacingRow(s.dockBottomSpacing, actions::setDockBottomSpacing)
     }
+    SettingRow("D6") {
+        DockSpacingRow(
+            R.string.settings_dock_top_space, s.dockTopSpace, LauncherSettings.DEFAULT_DOCK_TOP_SPACE,
+            step = 2f, maxDp = LauncherSettings.MAX_DOCK_SPACE, onValueChange = actions::setDockTopSpace,
+        )
+    }
     DockPreview(opacity = s.dockBackgroundOpacity, icon = previewIcon)
 }
 
@@ -65,15 +71,30 @@ internal fun DockBackgroundRow(value: Float, onValueChange: (Float) -> Unit) {
  *  chip back to none. On top of the navigation-bar inset, so the dock lifts to where the thumb reaches. */
 @Composable
 internal fun DockBottomSpacingRow(value: Int, onValueChange: (Int) -> Unit) {
+    DockSpacingRow(
+        R.string.settings_dock_bottom_space, value, 0,
+        step = DOCK_BOTTOM_SPACING_STEP, maxDp = LauncherSettings.MAX_DOCK_BOTTOM_SPACING, onValueChange = onValueChange,
+    )
+}
+
+@Composable
+private fun DockSpacingRow(
+    @androidx.annotation.StringRes title: Int,
+    value: Int,
+    defaultDp: Int,
+    step: Float,
+    maxDp: Int,
+    onValueChange: (Int) -> Unit,
+) {
     val resources = LocalResources.current
     ScaleSliderRow(
-        label = stringResource(R.string.settings_dock_bottom_space),
+        label = stringResource(title),
         value = value.toFloat(),
         onValueChange = { onValueChange(it.roundToInt()) },
-        valueRange = 0f..LauncherSettings.MAX_DOCK_BOTTOM_SPACING.toFloat(),
+        valueRange = 0f..maxDp.toFloat(),
         valueText = { resources.getString(R.string.settings_dp, it.roundToInt()) },
-        step = DOCK_BOTTOM_SPACING_STEP,
-        default = 0f,
+        step = step,
+        default = defaultDp.toFloat(),
     )
 }
 

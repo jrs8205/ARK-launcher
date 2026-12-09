@@ -335,4 +335,5 @@
     <string name="settings_profile_row_mark">Réglé séparément pour chaque profil</string>
     <string name="settings_drawer_open_haptic">Vibrer à l’ouverture de la liste des applications</string>
     <string name="settings_folder_label_color">Couleur des libellés dans les dossiers</string>
+    <string name="settings_dock_top_space">Espace au-dessus du dock</string>
 </resources>

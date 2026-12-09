@@ -331,4 +331,5 @@
     <string name="settings_profile_row_mark">Ställs in separat för varje profil</string>
     <string name="settings_drawer_open_haptic">Vibrera när applådan öppnas</string>
     <string name="settings_folder_label_color">Namnfärg i mappar</string>
+    <string name="settings_dock_top_space">Utrymme ovanför Dock</string>
 </resources>

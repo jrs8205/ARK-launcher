@@ -116,7 +116,7 @@ class SettingsSearchJumpTest {
         show()
         compose.onNodeWithTag(categoryTag(SettingsCategory.DOCK.key)).performScrollTo().performClick()
         compose.waitForIdle()
-        for (id in listOf("D1", "D2", "D3", "D4", "D5")) assertNotFocused(id)
+        for (id in listOf("D1", "D2", "D3", "D4", "D5", "D6")) assertNotFocused(id)
     }
 
     @Test fun aRowFoundOnceIsNotMarkedAgainWhenItsPageIsOpenedLater() {

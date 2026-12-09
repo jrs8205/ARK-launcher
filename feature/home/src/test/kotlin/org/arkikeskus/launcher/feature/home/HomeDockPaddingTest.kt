@@ -44,6 +44,12 @@ class HomeDockPaddingTest {
             .isWithin(1f).of(100f + with(density) { (DOCK_OUTER_PADDING + 24.dp).toPx() })
     }
 
+    @Test @Config(qualifiers = "en-420dpi")
+    fun fractionalDensityRoundsTheTwoBottomSpacesSeparately() {
+        assertThat(density.density).isEqualTo(2.625f)
+        assertThat(bottomGap(bottomSpacing = 4.dp, navigationBarPx = 0)).isEqualTo(48f)
+    }
+
     /** The gap in px between the bottom of the padded dock content and the bottom of the root. */
     private fun bottomGap(bottomSpacing: Dp, navigationBarPx: Int): Float {
         compose.setContent {

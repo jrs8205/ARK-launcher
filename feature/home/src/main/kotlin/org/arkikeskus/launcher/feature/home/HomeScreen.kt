@@ -122,6 +122,7 @@ import org.arkikeskus.launcher.ui.component.LocalIconPack
 import org.arkikeskus.launcher.ui.component.LocalIconShape
 import org.arkikeskus.launcher.ui.component.LocalThemeAllIcons
 import org.arkikeskus.launcher.ui.component.LocalThemedIcons
+import org.arkikeskus.launcher.model.LauncherSettings
 import kotlin.math.abs
 
 /** Which system bars the launcher's window asks to [hide] and to [show] (WindowInsets.Type masks). */
@@ -149,18 +150,30 @@ internal val STATUS_ZONE_MIN = 24.dp
  * when it is shown, otherwise the workspace does. No horizontal padding: the grid spans the full width
  * so a "full width" widget (spanX = columns at cellX 0) reaches both screen edges with no side gap.
  */
-internal fun Modifier.homeWorkspacePadding(showStatusBar: Boolean, dockShown: Boolean): Modifier =
+internal fun Modifier.homeWorkspacePadding(
+    showStatusBar: Boolean, dockShown: Boolean, topSpace: Dp = LauncherSettings.DEFAULT_DOCK_TOP_SPACE.dp,
+): Modifier =
     then(if (showStatusBar) Modifier else Modifier.statusBarsPadding())
         // Without the dock the workspace is the last thing in the column: it keeps itself above the
         // navigation bar (the dock does that for both when it is shown), so the bottom row of icons
         // never sits on the bar.
         .then(if (dockShown) Modifier else Modifier.navigationBarsPadding())
-        .padding(vertical = WORKSPACE_VERTICAL_PADDING)
+        .padding(
+            top = WORKSPACE_VERTICAL_PADDING,
+            bottom = if (dockShown) minOf(topSpace, WORKSPACE_VERTICAL_PADDING) else WORKSPACE_VERTICAL_PADDING,
+        )
 
 /** The dock's place in the home column: above the navigation bar, with room all round, lifted by the
  *  user's [bottomSpacing] (issue #24: room under the dock so the thumb reaches it on a tall phone). */
-internal fun Modifier.homeDockPadding(bottomSpacing: Dp = 0.dp): Modifier =
-    navigationBarsPadding().padding(bottom = bottomSpacing).padding(DOCK_OUTER_PADDING)
+internal fun Modifier.homeDockPadding(
+    bottomSpacing: Dp = 0.dp, topSpace: Dp = LauncherSettings.DEFAULT_DOCK_TOP_SPACE.dp,
+): Modifier =
+    navigationBarsPadding().padding(bottom = bottomSpacing).padding(
+        start = DOCK_OUTER_PADDING,
+        top = (topSpace - WORKSPACE_VERTICAL_PADDING).coerceAtLeast(0.dp),
+        end = DOCK_OUTER_PADDING,
+        bottom = DOCK_OUTER_PADDING,
+    )
 
 /**
  * Home screen: a paged [Workspace] of app shortcuts + the dock. All home gestures (icon drag, swipe
@@ -814,7 +827,7 @@ private fun HomeScreenOfProfile(
                 showFolderNames = settings.showHomeFolderNames,
                 labelColor = gridInk,
                 showPageIndicator = settings.showPageIndicator,
-                pageIndicatorInk = if (auto) gridInk else Color.White,
+                pageIndicatorInk = gridInk,
                 widgetEdgesAlignWithIcons = settings.widgetEdgesAlignWithIcons,
                 homePageMarker = settings.homePageMarker,
                 infiniteScroll = settings.infiniteScroll,
@@ -899,7 +912,7 @@ private fun HomeScreenOfProfile(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .homeWorkspacePadding(settings.showStatusBar, dockShown = settings.dockEnabled),
+                    .homeWorkspacePadding(settings.showStatusBar, settings.dockEnabled, settings.dockTopSpace.dp),
             ) }
 
             // Show the dock whenever it's enabled — even with no favorites yet — so a fresh install
@@ -932,7 +945,10 @@ private fun HomeScreenOfProfile(
                     onDropOnTile = { app, target -> dropOnDock(app, target, DragSource.Dock) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .homeDockPadding(bottomSpacing = settings.dockBottomSpacing.dp),
+                        .homeDockPadding(
+                            bottomSpacing = settings.dockBottomSpacing.dp,
+                            topSpace = settings.dockTopSpace.dp,
+                        ),
                 ) }
             }
         }

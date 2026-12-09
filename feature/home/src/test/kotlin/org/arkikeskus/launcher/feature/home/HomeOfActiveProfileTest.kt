@@ -509,6 +509,7 @@ class HomeOfActiveProfileTest {
         val glow = ChargeGlowViewModel(BatteryMonitor(context))
         val present = mutableStateOf(true)
         val look = mutableStateOf(WallpaperLook(true, -1))
+        val fixedInk = mutableStateOf<Int?>(null)
         fun drawnDot(): Color {
             val dot = compose.onAllNodesWithTag(PAGE_DOT_TAG, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInWindow.center
             val window = (compose as AndroidComposeTestRule<*, *>).activity.window.decorView
@@ -518,7 +519,7 @@ class HomeOfActiveProfileTest {
         }
         try {
             compose.setContent {
-                val settings = LauncherSettings(automaticHomeLabels = true, homePageMarker = LauncherSettings.MARKER_RING,
+                val settings = LauncherSettings(automaticHomeLabels = fixedInk.value == null, appLabelColor = fixedInk.value ?: android.graphics.Color.WHITE, homePageMarker = LauncherSettings.MARKER_RING,
                     defaultReminderDismissed = true)
                 if (present.value) HomeScreen(loaded(1).copy(settings = settings, pageCount = 2), wallpaper = look.value,
                     onOpenDrawer = {}, onOpenSettings = {}, onManageProfiles = {}, viewModel = vm, chargeGlow = glow,
@@ -527,6 +528,8 @@ class HomeOfActiveProfileTest {
             assertThat(drawnDot()).isEqualTo(Color.Black)
             compose.runOnIdle { look.value = WallpaperLook(false, -1) }
             assertThat(drawnDot()).isEqualTo(Color.White)
+            compose.runOnIdle { fixedInk.value = android.graphics.Color.BLUE }
+            assertThat(drawnDot()).isEqualTo(Color.Blue)
         } finally {
             present.value = false
             compose.waitForIdle()

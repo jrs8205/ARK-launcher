@@ -60,6 +60,7 @@ internal data class WorkspaceChrome(
     val dockBottomSpacingDp: Float = 0f,
     /** The system navigation bar is hidden (the setting): nothing is kept clear for it at the bottom. */
     val systemNavigationBarHidden: Boolean = false,
+    val dockTopSpaceDp: Float = LauncherSettings.DEFAULT_DOCK_TOP_SPACE.toFloat(),
 )
 
 /** The chrome of a home screen with [settings], [pageCount] pages (the dots show from two on) and
@@ -77,6 +78,7 @@ internal fun workspaceChrome(settings: LauncherSettings, pageCount: Int, fontSca
         // the dock taller over labels, or at any scale above the default — without labels at the
         // default scale the row's least height holds even the largest (52 + 2 × 10 = 72).
         dockIcons = if (dockLabelsDp > 0f || settings.iconScale > 1f) dockIcons else 0,
+        dockTopSpaceDp = if (settings.dockEnabled) settings.dockTopSpace.toFloat() else 0f,
         iconScale = settings.iconScale,
         statusBar = settings.showStatusBar,
         // Its own setting: with the themed bar off, a shown system bar pads the workspace instead.
@@ -237,7 +239,8 @@ class HomeCellSize {
             } else {
                 shown
             }
-            val gridHeightDp = home.heightDp - statusZoneDp(chrome, home) - 2 * WORKSPACE_VERTICAL_PADDING.value -
+            val lowerPadding = if (chrome.dock) minOf(WORKSPACE_VERTICAL_PADDING.value, chrome.dockTopSpaceDp) else WORKSPACE_VERTICAL_PADDING.value
+            val gridHeightDp = home.heightDp - statusZoneDp(chrome, home) - WORKSPACE_VERTICAL_PADDING.value - lowerPadding -
                 chrome.pageDotsDp - dockZoneDp(chrome, home, onePixelDp = 1f / context.resources.displayMetrics.density)
             return CellSizeDp(
                 home.widthDp / settings.homeColumns.coerceAtLeast(1),
@@ -274,7 +277,8 @@ class HomeCellSize {
             val labels = if (chrome.dockLabelsDp > 0f) chrome.dockLabelsDp + onePixelDp else 0f
             val icon = DOCK_ICON_SIZE.value * chrome.iconScale
             val row = maxOf(DOCK_ROW_MIN_HEIGHT.value, 2 * DOCK_ROW_VERTICAL_PADDING.value + icon + labels)
-            return navigationBarDp + chrome.dockBottomSpacingDp + 2 * DOCK_OUTER_PADDING.value + row
+            val top = (chrome.dockTopSpaceDp - WORKSPACE_VERTICAL_PADDING.value).coerceAtLeast(0f)
+            return navigationBarDp + chrome.dockBottomSpacingDp + DOCK_OUTER_PADDING.value + top + row
         }
 
         /** From this smallest width on, the platform turns even a portrait-locked launcher (Android 16). */

@@ -35,7 +35,7 @@ object HomeProfileKeys {
     val PER_PROFILE: Set<String> = setOf(
         // The layout's own settings (the rows themselves carry their profile in the database).
         "home_page", "home_page_count", "folder_icons",
-        "folder_label_color",
+        "dock_top_space", "folder_label_color",
         // Grids.
         "home_columns", "home_rows", "dock_enabled", "dock_columns", "drawer_columns", "folder_columns",
         // The app drawer's content.

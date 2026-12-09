@@ -335,4 +335,5 @@
     <string name="settings_profile_row_mark">Definido separadamente para cada perfil</string>
     <string name="settings_drawer_open_haptic">Vibrar ao abrir a gaveta de apps</string>
     <string name="settings_folder_label_color">Cor dos nomes nas pastas</string>
+    <string name="settings_dock_top_space">Espaço acima do dock</string>
 </resources>

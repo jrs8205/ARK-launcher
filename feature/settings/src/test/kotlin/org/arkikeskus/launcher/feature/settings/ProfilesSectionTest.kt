@@ -253,6 +253,7 @@ class ProfilesSectionTest {
         "H12" to listOf("infinite_scroll"), "H28" to listOf("wallpaper_scroll"), "H13" to listOf("desktop_locked"),
         "D1" to listOf("dock_enabled"), "D2" to listOf("dock_columns"), "D3" to listOf("show_dock_labels"),
         "D4" to listOf("dock_opacity"), "D5" to listOf("dock_bottom_spacing"),
+        "D6" to listOf("dock_top_space"),
         "A1" to listOf("drawer_columns"), "A2" to listOf("show_drawer_labels"), "A3" to listOf("two_line_drawer_labels"),
         "A4" to listOf("drawer_label_color"), "A6" to listOf("show_drawer_search"), "A23" to listOf("drawer_search_at_bottom"), "A22" to listOf("hide_private_space_locked"),
         "Q1" to listOf("search_contacts"), "A7" to listOf("show_frequent_apps"), "A24" to listOf("count_system_usage"), "A8" to listOf("hide_home_apps_from_drawer"),

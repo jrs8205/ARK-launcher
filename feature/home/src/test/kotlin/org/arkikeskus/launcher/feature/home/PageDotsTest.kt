@@ -55,10 +55,10 @@ class PageDotsTest {
     }
 
     /** The dots on a white wallpaper: what a pixel just outside a marker looks like. */
-    private fun luminanceBeside(homeMarker: String, tag: String, index: Int): Float {
+    private fun luminanceBeside(homeMarker: String, tag: String, index: Int, ink: Color = Color.White): Float {
         compose.setContent {
             Box(Modifier.background(Color.White).padding(24.dp)) {
-                PageDots(count = 3, current = 0, home = 1, homeMarker = homeMarker)
+                PageDots(count = 3, current = 0, home = 1, homeMarker = homeMarker, ink = ink)
             }
         }
         compose.waitForIdle()
@@ -70,6 +70,11 @@ class PageDotsTest {
         val x = (bounds.right + with(compose.density) { 2.dp.toPx() }).roundToInt()
         val y = bounds.center.y.roundToInt()
         return Color(bitmap.getPixel(x, y)).luminance()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun darkBlueInkHasALightHalo() {
+        assertThat(luminanceBeside(LauncherSettings.MARKER_RING, PAGE_DOT_TAG, 1, Color(0xFF000044))).isGreaterThan(0.98f)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

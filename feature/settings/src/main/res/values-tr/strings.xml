@@ -331,4 +331,5 @@
     <string name="settings_profile_row_mark">Her profil için ayrı ayarlanır</string>
     <string name="settings_drawer_open_haptic">Uygulama çekmecesi açıldığında titreştir</string>
     <string name="settings_folder_label_color">Klasörlerdeki etiket rengi</string>
+    <string name="settings_dock_top_space">Dock’un üstündeki boşluk</string>
 </resources>

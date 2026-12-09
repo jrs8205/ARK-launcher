@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
@@ -2204,7 +2205,7 @@ internal fun PageDots(
     ) {
         repeat(count) { index ->
             val color = if (index == current) ink else ink.copy(alpha = 0.4f)
-            val halo = if (ink == Color.Black) Color.White else Color.Black
+            val halo = if (org.arkikeskus.launcher.model.contentIsDarkOn(ink.toArgb(), 1f, 0)) Color.Black else Color.White
             val isHome = index == home
             if (isHome && homeMarker == LauncherSettings.MARKER_HOUSE) {
                 Icon(
