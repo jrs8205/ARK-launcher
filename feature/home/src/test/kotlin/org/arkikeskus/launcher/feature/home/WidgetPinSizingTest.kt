@@ -100,8 +100,9 @@ class WidgetPinSizingTest {
         val on = LauncherSettings(widgetEdgesAlignWithIcons = true)
         val cell = estimateOf(on)
         assertThat(cell.insetXDp).isGreaterThan(0f)
-        assertThat(cell.insetYDp).isAtMost(cell.insetXDp)
-        assertThat(cell.insetYDp).isAtMost(cell.heightDp / 4)
+        assertThat(cell.insetYDp).isEqualTo(0f)
+        val info = provider(1, cell.heightDp.toInt())
+        assertThat(requestedWidgetSpans(info, context, cell).minSpanY).isEqualTo(1)
         assertThat(estimateOf(LauncherSettings()).insetXDp).isEqualTo(0f)
     }
 

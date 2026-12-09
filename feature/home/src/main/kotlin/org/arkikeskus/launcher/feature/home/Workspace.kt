@@ -433,7 +433,7 @@ internal fun Workspace(
         val h = if (height > 0 && rows > 0) height.toFloat() / rows else 1f
         val icon = if (width > 0 && height > 0) iconSizeForCell(w.toDp(), nominalIconSize, h.toDp(), labelBlock)
             else nominalIconSize
-        WorkspaceCells(w, h, icon, widgetInsets(w.toDp(), h.toDp(), icon, widgetEdgesAlignWithIcons))
+        WorkspaceCells(w, h, icon, widgetInsets(w.toDp(), icon, widgetEdgesAlignWithIcons))
     }
     val (cellW, cellH, cellIconSize, widgetInsets) = cells(gridSize.width, gridSize.height)
     val drawBuiltin: @Composable (String, Modifier, Dp) -> Unit = { type, modifier, iconSize ->
@@ -1485,7 +1485,7 @@ internal fun Workspace(
                                     val (minWidthDp, minHeightDp) = smallestWidgetSizeDp(it, density.density)
                                     insetsWithinMinimum(
                                         widgetInsets, widget.spanX * cellW / density.density, widget.spanY * cellH / density.density,
-                                        minWidthDp, minHeightDp,
+                                        minWidthDp, minHeightDp, density.density,
                                     )
                                 } ?: widgetInsets
                                 val widgetScrollable = widgetScrollableById[widget.appWidgetId] ?: false
@@ -1559,11 +1559,12 @@ internal fun Workspace(
                                         // it into this page's container whenever the page (re)composes. The view
                                         // object — and its AppWidgetHost listener — is never destroyed by a page
                                         // scroll, so a collection widget's deferred row updates aren't dropped.
+                                        var measured by remember(hostView) { mutableStateOf(IntSize.Zero) }
                                         AndroidView(
                                             factory = { c -> android.widget.FrameLayout(c) },
                                             update = { container ->
-                                                val wDp = insetWidgetSizeDp((widget.spanX * cellW / density.density).toInt(), placedInsets.horizontal.value.toInt())
-                                                val hDp = insetWidgetSizeDp((widget.spanY * cellH / density.density).toInt(), placedInsets.vertical.value.toInt())
+                                                val wDp = (measured.width / density.density).toInt()
+                                                val hDp = (measured.height / density.density).toInt()
                                                 if (wDp > 0 && hDp > 0) {
                                                     widgetSizeReporter.report(widget.appWidgetId, wDp, hDp) {
                                                         sendWidgetSize(hostView, wDp, hDp)
@@ -1585,7 +1586,7 @@ internal fun Workspace(
                                                     )
                                                 }
                                             },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier.fillMaxSize().onSizeChanged { measured = it },
                                         )
                                     } else if (info == null) {
                                         UnavailableWidget(Modifier.fillMaxSize())

@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  * fill its cells exactly. It must not be squeezed below the smallest size its provider supports (one that
  * cannot resize could not even be made bigger by hand): it gets only the inset its own minimum leaves room
  * for, and the rest of the widgets all of it. The grid here is 90 x 100 dp cells with a 52 dp icon, so the
- * full inset is 19 dp each way and a widget of 2 x 2 cells spans 180 x 200 dp.
+ * full inset is 19 dp on each side and a widget of 2 x 2 cells spans 180 x 200 dp.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "en-w400dp-h700dp")
@@ -59,7 +59,7 @@ class WidgetInsetPlacedTest {
         it.resizeMode = resizeMode
     }
 
-    private fun place(info: AppWidgetProviderInfo, alignWithIcons: Boolean = true): RecordingHostView {
+    private fun place(info: AppWidgetProviderInfo, alignWithIcons: Boolean = true, width: Int = 360): RecordingHostView {
         shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(WIDGET_ID, info)
         val view = RecordingHostView(context)
         compose.setContent {
@@ -93,35 +93,48 @@ class WidgetInsetPlacedTest {
                 onCreateFolder = { _, _ -> },
                 onAddToFolder = { _, _ -> },
                 onEmptyAreaMenu = { _, _ -> },
-                modifier = Modifier.size(360.dp, 600.dp),
+                modifier = Modifier.size(width.dp, 600.dp),
             )
         }
         compose.waitForIdle()
         return view
     }
 
+    @Config(qualifiers = "en-w440dp-h700dp-hdpi")
+    @Test fun reportedWidthIsTheMeasuredPaddedWidthRoundedDownOnce() {
+        val view = place(provider(), width = 372)
+        val actualDp = (view.width / context.resources.displayMetrics.density).toInt()
+        assertThat(view.reported.last().width).isEqualTo(actualDp.toFloat())
+    }
+
+    @Test fun anOddPixelBesideTheMinimumStaysWithTheWidget() {
+        val view = place(provider(minWidth = 151))
+        assertThat(view.width).isAtLeast(151)
+        assertThat(view.reported.last().width).isEqualTo(view.width.toFloat())
+    }
+
     @Test fun aWidgetThatNeedsItsWholeWidthKeepsIt() {
         val view = place(provider(minWidth = 180))
 
         assertThat(view.width).isEqualTo(180)
-        assertThat(view.height).isEqualTo(162)
-        assertThat(view.reported.last()).isEqualTo(SizeF(180f, 162f))
+        assertThat(view.height).isEqualTo(200)
+        assertThat(view.reported.last()).isEqualTo(SizeF(180f, 200f))
     }
 
-    @Test fun aWidgetThatNeedsMostOfItsHeightGetsOnlyTheInsetLeft() {
+    @Test fun aWidgetThatNeedsMostOfItsHeightKeepsTheWholeRow() {
         val view = place(provider(minHeight = 190))
 
         assertThat(view.width).isEqualTo(142)
-        assertThat(view.height).isEqualTo(190)
-        assertThat(view.reported.last()).isEqualTo(SizeF(142f, 190f))
+        assertThat(view.height).isEqualTo(200)
+        assertThat(view.reported.last()).isEqualTo(SizeF(142f, 200f))
     }
 
     @Test fun aWidgetWithRoomGetsTheFullInset() {
         val view = place(provider(minWidth = 100, minHeight = 100))
 
         assertThat(view.width).isEqualTo(142)
-        assertThat(view.height).isEqualTo(162)
-        assertThat(view.reported.last()).isEqualTo(SizeF(142f, 162f))
+        assertThat(view.height).isEqualTo(200)
+        assertThat(view.reported.last()).isEqualTo(SizeF(142f, 200f))
     }
 
     @Test fun aWidgetThatResizesCountsTheSmallestSizeItSupports() {

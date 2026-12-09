@@ -144,8 +144,8 @@ data class CellSizeDp(val widthDp: Float, val heightDp: Float, val insetXDp: Flo
     internal fun withInsets(chrome: WorkspaceChrome?): CellSizeDp {
         if (chrome == null || !chrome.widgetInsets) return copy(insetXDp = 0f, insetYDp = 0f)
         val icon = iconSizeForCell(widthDp.dp, (HOME_ICON_NOMINAL_DP * chrome.iconScale).dp, heightDp.dp, chrome.homeLabelsDp.dp).value
-        val (x, y) = widgetInsetsDp(widthDp, heightDp, icon)
-        return copy(insetXDp = x, insetYDp = y)
+        val x = widgetSideInsetDp(widthDp, icon)
+        return copy(insetXDp = x, insetYDp = 0f)
     }
 }
 
