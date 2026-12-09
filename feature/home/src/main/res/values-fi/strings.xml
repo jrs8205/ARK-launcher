@@ -171,4 +171,5 @@
     <string name="home_manage_profiles">Hallitse profiileja</string>
     <string name="profile_switch_refused">Profiilia ei voitu vaihtaa.</string>
     <string name="profile_switch_missing">Tätä profiilia ei enää ole.</string>
+    <string name="home_dock_apps">Sovellukset</string>
 </resources>

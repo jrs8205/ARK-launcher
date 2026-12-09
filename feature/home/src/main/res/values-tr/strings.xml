@@ -171,4 +171,5 @@
     <string name="home_manage_profiles">Profilleri yönet</string>
     <string name="profile_switch_refused">Profil değiştirilemedi.</string>
     <string name="profile_switch_missing">Bu profil artık yok.</string>
+    <string name="home_dock_apps">Uygulamalar</string>
 </resources>

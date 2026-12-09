@@ -10,6 +10,7 @@ import android.os.Build
 import android.view.WindowInsets
 import org.arkikeskus.launcher.data.PinSpans
 import org.arkikeskus.launcher.data.WidgetBinder
+import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.LauncherSettings
 import androidx.compose.ui.unit.dp
 import org.arkikeskus.launcher.ui.component.iconSizeForCell
@@ -61,6 +62,7 @@ internal data class WorkspaceChrome(
     /** The system navigation bar is hidden (the setting): nothing is kept clear for it at the bottom. */
     val systemNavigationBarHidden: Boolean = false,
     val dockTopSpaceDp: Float = LauncherSettings.DEFAULT_DOCK_TOP_SPACE.toFloat(),
+    val dockSideSpaceDp: Int = LauncherSettings.DEFAULT_DOCK_SIDE_SPACE,
 )
 
 /** The chrome of a home screen with [settings], [pageCount] pages (the dots show from two on) and
@@ -77,8 +79,13 @@ internal fun workspaceChrome(settings: LauncherSettings, pageCount: Int, fontSca
         // The fewer the icons the larger they are (up to their nominal size), and a larger icon makes
         // the dock taller over labels, or at any scale above the default — without labels at the
         // default scale the row's least height holds even the largest (52 + 2 × 10 = 72).
-        dockIcons = if (dockLabelsDp > 0f || settings.iconScale > 1f) dockIcons else 0,
+        dockIcons = if (settings.dockEnabled && (dockLabelsDp > 0f || settings.iconScale > 1f)) {
+            dockIcons + if (settings.dockDrawerButton == DockDrawerButton.OFF) 0 else 1
+        } else 0,
         dockTopSpaceDp = if (settings.dockEnabled) settings.dockTopSpace.toFloat() else 0f,
+        dockSideSpaceDp = if (settings.dockEnabled && (dockLabelsDp > 0f || settings.iconScale > 1f)) {
+            settings.dockSideSpace
+        } else LauncherSettings.DEFAULT_DOCK_SIDE_SPACE,
         iconScale = settings.iconScale,
         statusBar = settings.showStatusBar,
         // Its own setting: with the themed bar off, a shown system bar pads the workspace instead.

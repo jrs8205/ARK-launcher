@@ -171,4 +171,5 @@
     <string name="home_manage_profiles">Hantera profiler</string>
     <string name="profile_switch_refused">Det gick inte att byta profil.</string>
     <string name="profile_switch_missing">Den här profilen finns inte längre.</string>
+    <string name="home_dock_apps">Appar</string>
 </resources>

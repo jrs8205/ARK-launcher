@@ -501,6 +501,36 @@ class HomeOfActiveProfileTest {
         assertThat(drag.currentPage).isEqualTo(1)
     }
 
+    @Test fun theLockedHomeOpensTheDrawerFromItsUnlabelledButtonWithSwipesOff() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        val vm = whileTheMainLooperTurns { wiring.homeViewModel() }
+        val glow = ChargeGlowViewModel(BatteryMonitor(context))
+        val present = mutableStateOf(true)
+        val settings = mutableStateOf(LauncherSettings(
+            desktopLocked = true, swipeUpForDrawer = false, dockEnabled = true, showDockLabels = false,
+            dockDrawerButton = org.arkikeskus.launcher.model.DockDrawerButton.END, defaultReminderDismissed = true,
+        ))
+        var opens = 0
+        try {
+            compose.setContent {
+                if (present.value) HomeScreen(loaded(1).copy(settings = settings.value), onOpenDrawer = { opens++ },
+                    onOpenSettings = {}, onManageProfiles = {}, viewModel = vm, chargeGlow = glow,
+                    modifier = Modifier.size(350.dp, 600.dp))
+            }
+            val button = compose.onNodeWithContentDescription("Apps")
+            button.performClick()
+            assertThat(opens).isEqualTo(1)
+            compose.runOnIdle { settings.value = settings.value.copy(dockEnabled = false) }
+            button.assertDoesNotExist()
+        } finally {
+            present.value = false
+            compose.waitForIdle()
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun homePassesAutomaticInkToItsPageDots() {
         val context: Application = RuntimeEnvironment.getApplication()

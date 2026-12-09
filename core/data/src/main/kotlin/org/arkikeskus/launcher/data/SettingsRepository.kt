@@ -22,6 +22,7 @@ import org.arkikeskus.launcher.data.search.RawContact
 import org.arkikeskus.launcher.model.HomeProfile
 import org.arkikeskus.launcher.model.IconShape
 import org.arkikeskus.launcher.model.LauncherSettings
+import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.WallpaperLook
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -118,6 +119,8 @@ class SettingsRepository @Inject constructor(
             dockBackgroundOpacity = (p[Keys.DOCK_OPACITY] ?: 0.35f).coerceIn(0f, 1f),
             dockBottomSpacing = (p[Keys.DOCK_BOTTOM_SPACING] ?: 0).coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING),
             dockTopSpace = LauncherSettings.dockSpace((p[Keys.DOCK_TOP_SPACE] ?: LauncherSettings.DEFAULT_DOCK_TOP_SPACE).toLong()),
+            dockSideSpace = LauncherSettings.dockSpace((p[Keys.DOCK_SIDE_SPACE] ?: LauncherSettings.DEFAULT_DOCK_SIDE_SPACE).toLong()),
+            dockDrawerButton = DockDrawerButton.fromId(p[Keys.DOCK_DRAWER_BUTTON]),
             drawerOpenHaptic = p[Keys.DRAWER_OPEN_HAPTIC] ?: false,
             folderLabelColor = p[Keys.FOLDER_LABEL_COLOR],
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
@@ -647,6 +650,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setDockBottomSpacing(value: Int) =
         edit { it[Keys.DOCK_BOTTOM_SPACING] = value.coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING) }
     suspend fun setDockTopSpace(value: Int) = edit { it[Keys.DOCK_TOP_SPACE] = LauncherSettings.dockSpace(value.toLong()) }
+    suspend fun setDockSideSpace(value: Int) = edit { it[Keys.DOCK_SIDE_SPACE] = LauncherSettings.dockSpace(value.toLong()) }
+    suspend fun setDockDrawerButton(value: DockDrawerButton) = edit { it[Keys.DOCK_DRAWER_BUTTON] = value.id }
     suspend fun setDrawerOpenHaptic(value: Boolean) = edit { it[Keys.DRAWER_OPEN_HAPTIC] = value }
     suspend fun setFolderLabelColor(value: Int?) = edit {
         if (value == null) it.remove(Keys.FOLDER_LABEL_COLOR) else it[Keys.FOLDER_LABEL_COLOR] = value
@@ -1030,7 +1035,7 @@ class SettingsRepository @Inject constructor(
                     name in BOOLEAN_KEYS -> if (value is Boolean) prefs[booleanPreferencesKey(name)] = value
                     name in STRING_KEYS -> if (value is String) prefs[stringPreferencesKey(name)] = value
                     name in FLOAT_KEYS -> if (value is Number) prefs[floatPreferencesKey(name)] = value.toFloat()
-                    name == Keys.DOCK_TOP_SPACE.name ->
+                    name == Keys.DOCK_TOP_SPACE.name || name == Keys.DOCK_SIDE_SPACE.name ->
                         if (value is Number) prefs[intPreferencesKey(name)] = LauncherSettings.dockSpace(value.toLong())
                     name in INT_KEYS -> if (value is Number) prefs[intPreferencesKey(name)] = value.toInt()
                     // Unknown key (e.g. a newer version's setting) — fall back to the JSON type.
@@ -1125,6 +1130,8 @@ class SettingsRepository @Inject constructor(
         val DOCK_OPACITY = floatPreferencesKey("dock_opacity")
         val DOCK_BOTTOM_SPACING = intPreferencesKey("dock_bottom_spacing")
         val DOCK_TOP_SPACE = intPreferencesKey("dock_top_space")
+        val DOCK_SIDE_SPACE = intPreferencesKey("dock_side_space")
+        val DOCK_DRAWER_BUTTON = stringPreferencesKey("dock_drawer_button")
         val DRAWER_OPEN_HAPTIC = booleanPreferencesKey("drawer_open_haptic")
         val FOLDER_LABEL_COLOR = intPreferencesKey("folder_label_color")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
@@ -1275,7 +1282,7 @@ class SettingsRepository @Inject constructor(
             "smartspace_background_opacity", "smartspace_text_scale", "home_glass_opacity",
         )
         val INT_KEYS = setOf(
-            "dock_top_space", "folder_label_color",
+            "dock_top_space", "dock_side_space", "folder_label_color",
             "automatic_home_labels",
             "dock_columns", "dock_bottom_spacing", "home_columns", "home_rows", "drawer_columns", "app_label_color",
             "home_page", "home_page_count", "folder_columns", "drawer_background_color", "drawer_label_color",
@@ -1300,6 +1307,7 @@ class SettingsRepository @Inject constructor(
             "weather_icon_large", "wallpaper_scroll", "hide_private_space_locked", "charging_animation",
         )
         val STRING_KEYS = setOf(
+            "dock_drawer_button",
             "dock_favorites", "hidden_apps", "custom_labels", "drawer_folders",
             "notif_widget_count_style", "icon_pack_package", "left_swipe_app_key", "weather_app_key", "home_page_marker",
             "page_switch_speed", "collapsed_settings_sections", "font_family",

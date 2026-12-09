@@ -122,6 +122,9 @@ import org.arkikeskus.launcher.ui.component.LocalIconPack
 import org.arkikeskus.launcher.ui.component.LocalIconShape
 import org.arkikeskus.launcher.ui.component.LocalThemeAllIcons
 import org.arkikeskus.launcher.ui.component.LocalThemedIcons
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
+import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.LauncherSettings
 import kotlin.math.abs
 
@@ -167,13 +170,18 @@ internal fun Modifier.homeWorkspacePadding(
  *  user's [bottomSpacing] (issue #24: room under the dock so the thumb reaches it on a tall phone). */
 internal fun Modifier.homeDockPadding(
     bottomSpacing: Dp = 0.dp, topSpace: Dp = LauncherSettings.DEFAULT_DOCK_TOP_SPACE.dp,
+    sideSpacing: Dp = LauncherSettings.DEFAULT_DOCK_SIDE_SPACE.dp, slotCount: Int = 0,
 ): Modifier =
     navigationBarsPadding().padding(bottom = bottomSpacing).padding(
-        start = DOCK_OUTER_PADDING,
         top = (topSpace - WORKSPACE_VERTICAL_PADDING).coerceAtLeast(0.dp),
-        end = DOCK_OUTER_PADDING,
         bottom = DOCK_OUTER_PADDING,
-    )
+    ).layout { measurable, constraints ->
+        val rowWidth = slotCount * DOCK_SLOT_MIN_WIDTH.roundToPx() + 2 * DOCK_INNER_SIDE.roundToPx() +
+            (slotCount - 1).coerceAtLeast(0) * DOCK_SLOT_GAP.roundToPx()
+        val side = minOf(sideSpacing.roundToPx(), ((constraints.maxWidth - rowWidth) / 2).coerceAtLeast(0))
+        val bar = measurable.measure(constraints.offset(horizontal = -2 * side))
+        layout(bar.width + 2 * side, bar.height) { bar.placeRelative(side, 0) }
+    }
 
 /**
  * Home screen: a paged [Workspace] of app shortcuts + the dock. All home gestures (icon drag, swipe
@@ -920,6 +928,8 @@ private fun HomeScreenOfProfile(
             if (settings.dockEnabled) {
                 WallpaperLabels(dockInk, auto) { Dock(
                     entries = uiState.dockEntries,
+                    drawerButton = settings.dockDrawerButton,
+                    onOpenDrawer = onOpenDrawer,
                     badges = badges,
                     badgeShowCount = badgeShowCount,
                     badgeScale = badgeScale,
@@ -948,6 +958,8 @@ private fun HomeScreenOfProfile(
                         .homeDockPadding(
                             bottomSpacing = settings.dockBottomSpacing.dp,
                             topSpace = settings.dockTopSpace.dp,
+                            sideSpacing = settings.dockSideSpace.dp,
+                            slotCount = uiState.dockEntries.size + if (settings.dockDrawerButton == DockDrawerButton.OFF) 0 else 1,
                         ),
                 ) }
             }

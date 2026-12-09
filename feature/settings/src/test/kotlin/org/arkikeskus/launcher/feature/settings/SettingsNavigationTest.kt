@@ -125,7 +125,7 @@ class SettingsNavigationTest {
         compose.onNode(hasText(res.getString(R.string.settings_dock)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
         assertThat(tags("category-")).isEmpty()
-        assertThat(tags("setting-")).containsExactlyElementsIn(listOf("D1", "D2", "D3", "D4", "D5", "D6").map(::settingTag)).inOrder()
+        assertThat(tags("setting-")).containsExactlyElementsIn(listOf("D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8").map(::settingTag)).inOrder()
     }
 
     @Test fun eitherTheSearchFieldOrTheFrequentCardEnablesTheirPositionSwitch() {

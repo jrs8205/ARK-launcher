@@ -59,6 +59,19 @@ class SettingsContentTest {
         assertThat(recorded.calls).containsExactly("setSwipeUp" to listOf(false))
     }
 
+    @Test fun eachDockSliderUsesItsStoredRange() {
+        show()
+        compose.onNodeWithTag(categoryTag(SettingsCategory.DOCK.key)).performScrollTo().performClick()
+        fun maximum(id: String): Float {
+            val row = hasAnyAncestor(hasTestTag(settingTag(id)))
+            return compose.onNode(row and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+                .performScrollTo().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].range.endInclusive
+        }
+        assertThat(maximum("D5")).isEqualTo(LauncherSettings.MAX_DOCK_BOTTOM_SPACING.toFloat())
+        assertThat(maximum("D6")).isEqualTo(LauncherSettings.MAX_DOCK_SPACE.toFloat())
+        assertThat(maximum("D7")).isEqualTo(LauncherSettings.MAX_DOCK_SPACE.toFloat())
+    }
+
     @Test fun iconSwipeDistanceOffersHalfStepsUpToOneThousandPercent() {
         show(LauncherSettings(iconSwipeDistance = 10f))
         compose.onNodeWithTag(categoryTag(SettingsCategory.GESTURES.key)).performScrollTo().performClick()

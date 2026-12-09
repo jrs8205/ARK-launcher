@@ -33,6 +33,30 @@ class SettingsAcrossProfilesTest {
     private val store = HomeProfileStore(main, view, files)
     private val settings = SettingsRepository(view, view)
 
+    @Test fun dockAndFolderChoicesBelongToTheirProfileAndOpeningFeedbackIsShared() = runTest {
+        val choice = mapOf("dock_top_space" to 48, "dock_side_space" to 0, "folder_label_color" to -123,
+            "dock_drawer_button" to "middle", "drawer_open_haptic" to true)
+        settings.importRaw(choice)
+        val home = settings.settings.first()
+        assertThat(home.dockTopSpace).isEqualTo(48)
+        assertThat(home.dockSideSpace).isEqualTo(0)
+        assertThat(home.folderLabelColor).isEqualTo(-123)
+        assertThat(home.dockDrawerButton.id).isEqualTo("middle")
+        store.create("Work", copyOf = null)
+        store.setActive(2)
+        val work = settings.settings.first()
+        assertThat(work.drawerOpenHaptic).isTrue()
+        assertThat(work.dockTopSpace).isEqualTo(26)
+        assertThat(work.dockSideSpace).isEqualTo(14)
+        assertThat(work.folderLabelColor).isNull()
+        assertThat(work.dockDrawerButton.id).isEqualTo("off")
+        settings.importRaw(mapOf("dock_drawer_button" to "unknown", "dock_side_space" to "bad"))
+        assertThat(settings.settings.first().dockDrawerButton.id).isEqualTo("off")
+        assertThat(settings.settings.first().dockSideSpace).isEqualTo(14)
+        store.setActive(1)
+        assertThat(settings.settings.first().dockDrawerButton.id).isEqualTo("middle")
+    }
+
     @Test fun theSettingsNameTheirProfile() = runTest {
         assertThat(settings.settings.first().homeProfileId).isEqualTo(HomeProfile.FIRST_ID)
 

@@ -332,4 +332,10 @@
     <string name="settings_drawer_open_haptic">Uygulama çekmecesi açıldığında titreştir</string>
     <string name="settings_folder_label_color">Klasörlerdeki etiket rengi</string>
     <string name="settings_dock_top_space">Dock’un üstündeki boşluk</string>
+    <string name="settings_dock_side_space">Dock’un yanlarındaki boşluk</string>
+    <string name="settings_dock_drawer_button">Uygulama çekmecesi düğmesi</string>
+    <string name="settings_dock_drawer_button_off">Kapalı</string>
+    <string name="settings_dock_drawer_button_start">Başta</string>
+    <string name="settings_dock_drawer_button_middle">Ortada</string>
+    <string name="settings_dock_drawer_button_end">Sonda</string>
 </resources>

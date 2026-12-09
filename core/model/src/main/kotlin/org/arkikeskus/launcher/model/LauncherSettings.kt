@@ -231,6 +231,8 @@ data class LauncherSettings(
     val drawerOpenHaptic: Boolean = false,
     val folderLabelColor: Int? = null,
     val dockTopSpace: Int = DEFAULT_DOCK_TOP_SPACE,
+    val dockSideSpace: Int = DEFAULT_DOCK_SIDE_SPACE,
+    val dockDrawerButton: DockDrawerButton = DockDrawerButton.OFF,
 ) {
     companion object {
         const val COUNT_NUMBER = "number"
@@ -289,6 +291,7 @@ data class LauncherSettings(
         /** The most [dockBottomSpacing] allows, in dp. */
         const val MAX_DOCK_BOTTOM_SPACING = 48
         const val DEFAULT_DOCK_TOP_SPACE = 26
+        const val DEFAULT_DOCK_SIDE_SPACE = 14
         const val MAX_DOCK_SPACE = 48
 
         /** The sliders use even dp. Clamp a backup's full-width number before narrowing it. */

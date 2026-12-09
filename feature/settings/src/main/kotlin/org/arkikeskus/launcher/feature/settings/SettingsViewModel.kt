@@ -28,6 +28,7 @@ import org.arkikeskus.launcher.data.PrivateSpaceRepository
 import org.arkikeskus.launcher.data.profile.HomeProfileRepository
 import org.arkikeskus.launcher.data.profile.writingForHomeProfile
 import org.arkikeskus.launcher.model.AppItem
+import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.HomeProfile
 import org.arkikeskus.launcher.model.LauncherSettings
 import javax.inject.Inject
@@ -222,6 +223,8 @@ internal class SettingsViewModel @Inject constructor(
     override fun setDockBackgroundOpacity(value: Float) = update { repository.setDockBackgroundOpacity(value) }
     override fun setDockBottomSpacing(value: Int) = update { repository.setDockBottomSpacing(value) }
     override fun setDockTopSpace(value: Int) = update { repository.setDockTopSpace(value) }
+    override fun setDockSideSpace(value: Int) = update { repository.setDockSideSpace(value) }
+    override fun setDockDrawerButton(value: DockDrawerButton) = update { repository.setDockDrawerButton(value) }
     override fun setDrawerOpenHaptic(value: Boolean) = update { repository.setDrawerOpenHaptic(value) }
     override fun setFolderLabelColor(value: Int?) = update { repository.setFolderLabelColor(value) }
     override fun setDrawerBackgroundOpacity(value: Float) = update { repository.setDrawerBackgroundOpacity(value) }

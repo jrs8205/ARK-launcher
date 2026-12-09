@@ -2,6 +2,7 @@ package org.arkikeskus.launcher.feature.settings
 
 import android.net.Uri
 import org.arkikeskus.launcher.model.IconShape
+import org.arkikeskus.launcher.model.DockDrawerButton
 
 /**
  * Everything the Settings page can ask for: one function per setting it changes and per thing it
@@ -54,6 +55,8 @@ internal interface SettingsActions {
     fun setDockBackgroundOpacity(value: Float)
     fun setDockBottomSpacing(value: Int)
     fun setDockTopSpace(value: Int)
+    fun setDockSideSpace(value: Int)
+    fun setDockDrawerButton(value: DockDrawerButton)
     fun setDrawerOpenHaptic(value: Boolean)
     fun setFolderLabelColor(value: Int?)
     fun setDrawerBackgroundOpacity(value: Float)

@@ -1,6 +1,11 @@
 package org.arkikeskus.launcher.feature.settings
 
-import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import org.arkikeskus.launcher.model.DockDrawerButton
+import org.arkikeskus.launcher.ui.expressive.ExpressiveActionRow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +53,31 @@ internal fun DockRows(s: LauncherSettings, actions: SettingsActions) {
             step = 2f, maxDp = LauncherSettings.MAX_DOCK_SPACE, onValueChange = actions::setDockTopSpace,
         )
     }
+    SettingRow("D7") {
+        DockSpacingRow(
+            R.string.settings_dock_side_space, s.dockSideSpace, LauncherSettings.DEFAULT_DOCK_SIDE_SPACE,
+            step = 2f, maxDp = LauncherSettings.MAX_DOCK_SPACE, onValueChange = actions::setDockSideSpace,
+        )
+    }
+    var chooseButton by rememberSaveable { mutableStateOf(false) }
+    SettingRow("D8") {
+        ExpressiveActionRow(
+            label = stringResource(R.string.settings_dock_drawer_button),
+            description = stringResource(drawerButtonLabels.getValue(s.dockDrawerButton)),
+        ) { chooseButton = true }
+    }
+    if (chooseButton) {
+        ChoicePicker(
+            title = R.string.settings_dock_drawer_button,
+            options = drawerButtonLabels.map { (button, label) -> button.id to label },
+            selected = s.dockDrawerButton.id,
+            onPick = {
+                actions.setDockDrawerButton(DockDrawerButton.fromId(it))
+                chooseButton = false
+            },
+            onDismiss = { chooseButton = false },
+        )
+    }
     DockPreview(opacity = s.dockBackgroundOpacity, icon = previewIcon)
 }
 
@@ -76,6 +105,13 @@ internal fun DockBottomSpacingRow(value: Int, onValueChange: (Int) -> Unit) {
         step = DOCK_BOTTOM_SPACING_STEP, maxDp = LauncherSettings.MAX_DOCK_BOTTOM_SPACING, onValueChange = onValueChange,
     )
 }
+
+private val drawerButtonLabels = mapOf(
+    DockDrawerButton.OFF to R.string.settings_dock_drawer_button_off,
+    DockDrawerButton.START to R.string.settings_dock_drawer_button_start,
+    DockDrawerButton.MIDDLE to R.string.settings_dock_drawer_button_middle,
+    DockDrawerButton.END to R.string.settings_dock_drawer_button_end,
+)
 
 @Composable
 private fun DockSpacingRow(

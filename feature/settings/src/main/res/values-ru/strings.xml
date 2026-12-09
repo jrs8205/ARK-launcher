@@ -340,4 +340,10 @@
     <string name="settings_drawer_open_haptic">Вибрация при открытии списка приложений</string>
     <string name="settings_folder_label_color">Цвет названий в папках</string>
     <string name="settings_dock_top_space">Отступ над док-панелью</string>
+    <string name="settings_dock_side_space">Боковые отступы док-панели</string>
+    <string name="settings_dock_drawer_button">Кнопка списка приложений</string>
+    <string name="settings_dock_drawer_button_off">Выкл.</string>
+    <string name="settings_dock_drawer_button_start">В начале</string>
+    <string name="settings_dock_drawer_button_middle">В середине</string>
+    <string name="settings_dock_drawer_button_end">В конце</string>
 </resources>

@@ -18,6 +18,23 @@ import org.junit.Test
  */
 class SettingsRepositoryTest {
 
+    @Test fun newDockAndFolderPreferencesKeepTheirBackupTypesAndProfileOwnership() = runTest {
+        val own = org.arkikeskus.launcher.data.profile.HomeProfileKeys.PER_PROFILE
+        val shared = org.arkikeskus.launcher.data.profile.HomeProfileKeys.SHARED
+        assertThat(shared).contains("drawer_open_haptic")
+        assertThat(own).containsAtLeast("folder_label_color", "dock_top_space", "dock_side_space", "dock_drawer_button")
+        val saved = mapOf("folder_label_color" to 0xff42a5f5L, "dock_top_space" to 4294967296L,
+            "dock_side_space" to -4294967296L, "drawer_open_haptic" to true, "dock_drawer_button" to "middle")
+        val repo = newRepository()
+        repo.importRaw(saved)
+        val restored = repo.exportRaw()
+        assertThat(restored).containsEntry("folder_label_color", 0xff42a5f5.toInt())
+        assertThat(restored).containsEntry("dock_top_space", 48)
+        assertThat(restored).containsEntry("dock_side_space", 0)
+        assertThat(restored).containsEntry("drawer_open_haptic", true)
+        assertThat(restored).containsEntry("dock_drawer_button", "middle")
+    }
+
     @Test fun movingAPinToAnAlreadyLinkedTileKeepsTheNameTheUserChose() = runTest {
         val repo = newRepository()
         val source = PinnedPerson("person:1", "Sari", number = "123")

@@ -171,4 +171,5 @@
     <string name="home_manage_profiles">Gerenciar perfis</string>
     <string name="profile_switch_refused">Não foi possível mudar de perfil.</string>
     <string name="profile_switch_missing">Este perfil não existe mais.</string>
+    <string name="home_dock_apps">Apps</string>
 </resources>

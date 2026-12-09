@@ -336,4 +336,10 @@
     <string name="settings_drawer_open_haptic">Vibrar ao abrir a gaveta de apps</string>
     <string name="settings_folder_label_color">Cor dos nomes nas pastas</string>
     <string name="settings_dock_top_space">Espaço acima do dock</string>
+    <string name="settings_dock_side_space">Espaço nas laterais do dock</string>
+    <string name="settings_dock_drawer_button">Botão da gaveta de apps</string>
+    <string name="settings_dock_drawer_button_off">Desativado</string>
+    <string name="settings_dock_drawer_button_start">No início</string>
+    <string name="settings_dock_drawer_button_middle">No meio</string>
+    <string name="settings_dock_drawer_button_end">No fim</string>
 </resources>

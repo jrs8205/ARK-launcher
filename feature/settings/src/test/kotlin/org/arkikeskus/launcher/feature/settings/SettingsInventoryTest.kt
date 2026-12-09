@@ -121,7 +121,7 @@ class SettingsInventoryTest {
             "H12" to "settings_infinite_scroll", "H28" to "settings_wallpaper_scroll", "H13" to "settings_lock_desktop",
             "D1" to "settings_dock_show", "D2" to "settings_dock_icons", "D3" to "settings_show_labels",
             "D4" to "settings_dock_bg", "D5" to "settings_dock_bottom_space",
-            "D6" to "settings_dock_top_space",
+            "D6" to "settings_dock_top_space", "D7" to "settings_dock_side_space", "D8" to "settings_dock_drawer_button",
             "A1" to "settings_columns", "A2" to "settings_show_labels", "A3" to "settings_two_line_labels",
             "A4" to "settings_label_color", "A6" to "settings_drawer_search",
             "A22" to "settings_hide_private_space", "A23" to "settings_drawer_search_bottom",

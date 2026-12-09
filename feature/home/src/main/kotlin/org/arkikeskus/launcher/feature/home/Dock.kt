@@ -1,6 +1,19 @@
 package org.arkikeskus.launcher.feature.home
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import org.arkikeskus.launcher.designsystem.theme.currentBasePalette
+import org.arkikeskus.launcher.model.DockDrawerButton
+import org.arkikeskus.launcher.model.pictureOutline
+import org.arkikeskus.launcher.ui.component.AppLabel
+import org.arkikeskus.launcher.ui.component.LocalIconShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +121,8 @@ fun Dock(
     onRemoveFolder: (folderId: Long) -> Unit = {},
     /** A dock app dropped onto ANOTHER dock tile's middle: folds with that app or joins that folder. */
     onDropOnTile: (AppItem, DockTarget.Onto) -> Unit = { _, _ -> },
+    drawerButton: DockDrawerButton = DockDrawerButton.OFF,
+    onOpenDrawer: () -> Unit = {},
 ) {
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
@@ -117,7 +132,10 @@ fun Dock(
     // Each slot's top-left and bounds in root coords: a drag is reported to the controller in root
     // space, and the bounds are published for the drop-target decision of the other surfaces.
     val itemRoots = remember { mutableStateMapOf<Int, Offset>() }
-    val slotBounds = remember { mutableStateMapOf<Int, Rect>() }
+    val slotBounds = remember(entries.size, drawerButton) { mutableStateMapOf<Int, Rect>() }
+    val buttonIndex = drawerButton.index(entries.size)
+    var buttonBounds by remember(buttonIndex) { mutableStateOf(Rect.Zero) }
+    androidx.compose.runtime.SideEffect { if (entries.isEmpty()) dragController.dockSlots = emptyList() }
     val haptics = LocalHapticFeedback.current
     // The per-slot pointerInput block outlives recomposition (its keys don't include the order), so a
     // reorder must build on the *latest* list: a slot that stayed put kept the list captured before
@@ -185,8 +203,15 @@ fun Dock(
         color = Color.Black.copy(alpha = backgroundAlpha),
         shape = shape,
     ) {
-        DockRow(entries.size, nominalIconSize) { rowWidthPx, dockIconSize ->
-            entries.forEachIndexed { index, entry ->
+        DockRow(entries.size + if (buttonIndex == null) 0 else 1, nominalIconSize) { dockIconSize ->
+            for (index in 0..entries.size) {
+                if (index == buttonIndex) {
+                    DockDrawerTile(
+                        Modifier.weight(1f).onGloballyPositioned { buttonBounds = it.boundsInRoot() },
+                        dockIconSize, showLabels, labelColor, onOpenDrawer,
+                    )
+                }
+                val entry = entries.getOrNull(index) ?: break
                 val isDragging = index == draggingIndex
                 val slot = Modifier
                     .weight(1f)
@@ -208,7 +233,7 @@ fun Dock(
                         badges = badges, badgeShowCount = badgeShowCount, badgeScale = badgeScale,
                         showLabels = showLabels, labelColor = labelColor, locked = locked,
                         dragController = dragController, haptics = haptics,
-                        rowWidthPx = { rowWidthPx }, itemRoots = itemRoots, latestEntries = { latestEntries },
+                        slotBounds = slotBounds, itemRoots = itemRoots, latestEntries = { latestEntries },
                         onAppClick = onAppClick, onAppMenu = onAppMenu,
                         onLift = { token -> liftToken = token; draggingIndex = index; dragOffsetX = 0f },
                         onDragX = { dx -> dragOffsetX += dx },
@@ -226,7 +251,8 @@ fun Dock(
                                 // keeps the apps under new row ids while the slot's detector lives on.
                                 else -> {
                                     val rowId = current.firstOrNull { it is DockApp && it.app.key == app.key }?.rowId ?: entry.rowId
-                                    reorderedDock(current, rowId, dragOffsetX, rowWidthPx)?.let(onReorder)
+                                    reorderedDock(current, rowId, dragOffsetX, dragController.dockSlots,
+                                        buttonIndex?.takeIf { buttonBounds.contains(rootPos) })?.let(onReorder)
                                 }
                             }
                         },
@@ -254,7 +280,8 @@ fun Dock(
                                     val (page, cx, cy) = dragController.cellAt(rootPos)
                                     onMoveFolderToHome(entry.folder.id, page, cx, cy)
                                 }
-                                else -> reorderedDock(latestEntries, entry.rowId, dragOffsetX, rowWidthPx)?.let(onReorder)
+                                else -> reorderedDock(latestEntries, entry.rowId, dragOffsetX, dragController.dockSlots,
+                                    buttonIndex?.takeIf { buttonBounds.contains(rootPos) })?.let(onReorder)
                             }
                         },
                         onReleased = { token ->
@@ -271,21 +298,59 @@ fun Dock(
     }
 }
 
-/** Size the slots using this row's padded width in its first layout, including a newly switched dock. */
+/** Keep the slot floor even when the side room, and then the row's own gaps, have to give way. */
+internal val DOCK_SLOT_MIN_WIDTH = 32.dp
+internal val DOCK_INNER_SIDE = 8.dp
+internal val DOCK_SLOT_GAP = 4.dp
+
 @Composable
-private fun DockRow(count: Int, nominalIconSize: Dp, content: @Composable RowScope.(Int, Dp) -> Unit) {
+private fun DockRow(count: Int, nominalIconSize: Dp, content: @Composable RowScope.(Dp) -> Unit) {
     BoxWithConstraints(
-        modifier = Modifier.heightIn(min = DOCK_ROW_MIN_HEIGHT)
-            .padding(horizontal = 8.dp, vertical = DOCK_ROW_VERTICAL_PADDING),
+        modifier = Modifier.heightIn(min = DOCK_ROW_MIN_HEIGHT).padding(vertical = DOCK_ROW_VERTICAL_PADDING),
         propagateMinConstraints = true,
     ) {
-        val widthPx = constraints.maxWidth
-        val iconSize = if (count == 0) nominalIconSize else iconSizeForCell(maxWidth / count, nominalIconSize)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { content(widthPx, iconSize) }
+        with(androidx.compose.ui.platform.LocalDensity.current) {
+            val gaps = (count - 1).coerceAtLeast(0)
+            val room = (constraints.maxWidth - DOCK_SLOT_MIN_WIDTH.roundToPx() * count).coerceAtLeast(0)
+            val gapPx = minOf(DOCK_SLOT_GAP.roundToPx(), room / gaps.coerceAtLeast(1))
+            val insidePx = minOf(DOCK_INNER_SIDE.roundToPx(), (room - gaps * gapPx) / 2)
+            val rowWidth = constraints.maxWidth - 2 * insidePx
+            val icon = if (count == 0) nominalIconSize else {
+                val slot = ((rowWidth - gaps * gapPx) / count).toDp()
+                minOf(iconSizeForCell(rowWidth.toDp() / count, nominalIconSize), slot)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = insidePx.toDp()),
+                horizontalArrangement = Arrangement.spacedBy(gapPx.toDp()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { content(icon) }
+        }
+    }
+}
+
+@Composable
+private fun DockDrawerTile(modifier: Modifier, iconSize: Dp, showLabel: Boolean, labelColor: Color, onClick: () -> Unit) {
+    val label = stringResource(R.string.home_dock_apps)
+    val palette = currentBasePalette()
+    val shape = LocalIconShape.current
+    Column(
+        modifier.clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (!showLabel) contentDescription = label }
+            .heightIn(min = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(iconSize).drawWithCache {
+            val edge = size.minDimension
+            val outline = pictureOutline(shape, edge.roundToInt().coerceAtLeast(1)).asComposePath()
+            onDrawBehind {
+                drawPath(outline, palette.fill)
+                for (y in -1..1) for (x in -1..1) {
+                    drawCircle(palette.onFill, edge * 0.045f, center + Offset(x * edge * 0.16f, y * edge * 0.16f))
+                }
+            }
+        })
+        if (showLabel) AppLabel(label, labelColor, maxLines = 1)
     }
 }
 
@@ -295,12 +360,17 @@ private fun homeFolderIncoming(c: HomeDragController): Boolean =
     c.draggedFolderId != null && c.source == DragSource.Home && c.moving
 
 /** The dock's order after the slot of [rowId] was pulled [dragOffsetX] px sideways; null = unchanged. */
-internal fun reorderedDock(current: List<DockEntry>, rowId: Long, dragOffsetX: Float, rowWidthPx: Int): List<DockEntry>? {
+private fun reorderedDock(
+    current: List<DockEntry>, rowId: Long, dragOffsetX: Float, slots: List<Rect>, insertion: Int?,
+): List<DockEntry>? {
     val from = current.indexOfFirst { it.rowId == rowId }
-    if (from < 0) return null
-    val slot = if (current.isNotEmpty()) rowWidthPx.toFloat() / current.size else 1f
-    val shift = if (slot > 0f) (dragOffsetX / slot).roundToInt() else 0
-    val target = (from + shift).coerceIn(0, (current.size - 1).coerceAtLeast(0))
+    if (from < 0 || slots.size != current.size) return null
+    val target = if (insertion != null) {
+        if (from < insertion) insertion - 1 else insertion
+    } else {
+        val x = slots[from].center.x + dragOffsetX
+        slots.indices.minBy { kotlin.math.abs(slots[it].center.x - x) }
+    }
     if (target == from) return null
     return current.toMutableList().also { it.add(target, it.removeAt(from)) }
 }
@@ -323,7 +393,7 @@ private fun RowScope.DockAppSlot(
     locked: Boolean,
     dragController: HomeDragController,
     haptics: HapticFeedback,
-    rowWidthPx: () -> Int,
+    slotBounds: Map<Int, Rect>,
     itemRoots: Map<Int, Offset>,
     latestEntries: () -> List<DockEntry>,
     onAppClick: (AppItem) -> Unit,
@@ -343,9 +413,8 @@ private fun RowScope.DockAppSlot(
     val slotCount = latestEntries().size
     // The menu opens above the item. The pointer's hold and a screen reader's long click open the same one.
     val openMenu = {
-        val itemRoot = itemRoots[index] ?: Offset.Zero
-        val slotW = if (slotCount > 0) rowWidthPx().toFloat() / slotCount else 0f
-        onAppMenu(currentApp, IntOffset((itemRoot.x + slotW / 2f).roundToInt(), itemRoot.y.roundToInt()))
+        val bounds = slotBounds[index] ?: Rect.Zero
+        onAppMenu(currentApp, IntOffset(bounds.center.x.roundToInt(), bounds.top.roundToInt()))
     }
     Box(
         modifier = slot
@@ -359,7 +428,7 @@ private fun RowScope.DockAppSlot(
             // One unified gesture (like Workspace): quick tap launches; a still long-press lifts →
             // drag (reorder / drop onto home) or, with no movement, opens the menu. A single
             // detector avoids the tap-vs-long-press conflict that fired both.
-            .pointerInput(app.key, slotCount, rowWidthPx(), locked) {
+            .pointerInput(app.key, index, slotCount, slotBounds, locked) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // Claim the gesture immediately (same as Workspace icons): a dock touch belongs

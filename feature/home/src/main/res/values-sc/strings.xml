@@ -171,4 +171,5 @@
     <string name="home_manage_profiles">Gesti sos profilos</string>
     <string name="profile_switch_refused">No est istadu possìbile cambiare su profilu.</string>
     <string name="profile_switch_missing">Custu profilu no esistit prus.</string>
+    <string name="home_dock_apps">Aplicatziones</string>
 </resources>

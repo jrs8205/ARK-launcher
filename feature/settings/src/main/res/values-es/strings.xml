@@ -336,4 +336,10 @@
     <string name="settings_drawer_open_haptic">Vibrar al abrir el cajón de aplicaciones</string>
     <string name="settings_folder_label_color">Color de los nombres en las carpetas</string>
     <string name="settings_dock_top_space">Espacio encima del dock</string>
+    <string name="settings_dock_side_space">Espacio a los lados del dock</string>
+    <string name="settings_dock_drawer_button">Botón del cajón de aplicaciones</string>
+    <string name="settings_dock_drawer_button_off">Desactivado</string>
+    <string name="settings_dock_drawer_button_start">Al principio</string>
+    <string name="settings_dock_drawer_button_middle">En el centro</string>
+    <string name="settings_dock_drawer_button_end">Al final</string>
 </resources>

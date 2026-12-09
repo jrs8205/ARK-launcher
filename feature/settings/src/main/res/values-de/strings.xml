@@ -332,4 +332,10 @@
     <string name="settings_drawer_open_haptic">Beim Öffnen des App-Drawers vibrieren</string>
     <string name="settings_folder_label_color">Beschriftungsfarbe in Ordnern</string>
     <string name="settings_dock_top_space">Abstand über dem Dock</string>
+    <string name="settings_dock_side_space">Seitlicher Abstand am Dock</string>
+    <string name="settings_dock_drawer_button">Taste für den App-Drawer</string>
+    <string name="settings_dock_drawer_button_off">Aus</string>
+    <string name="settings_dock_drawer_button_start">Am Anfang</string>
+    <string name="settings_dock_drawer_button_middle">In der Mitte</string>
+    <string name="settings_dock_drawer_button_end">Am Ende</string>
 </resources>
