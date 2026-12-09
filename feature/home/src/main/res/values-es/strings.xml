@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">No se pudo cambiar de perfil.</string>
     <string name="profile_switch_missing">Este perfil ya no existe.</string>
     <string name="home_dock_apps">Aplicaciones</string>
+    <string name="home_options_lock">Bloquear el escritorio</string>
+    <string name="home_options_unlock">Desbloquear el escritorio</string>
 </resources>

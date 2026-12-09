@@ -36,6 +36,41 @@ class HomeViewModelNoticesTest {
 
     private val app = AppItem("com.a", "Main", Process.myUserHandle(), 0L, "A")
 
+    @Test fun lockAndUnlockApplyOnlyWhileTheMenuProfileIsShown() = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        try {
+            val vm = wiring.homeViewModel()
+            val work = (wiring.homeProfiles.create("Work", copyOf = null) as HomeProfileRepository.Created.Done).profile
+            suspend fun change(locked: Boolean, profile: Long) {
+                val write = vm.setDesktopLocked(locked, profile)
+                awaitUntil("the menu write") { write.isCompleted }
+            }
+            change(true, 1)
+            assertThat(wiring.settingsRepository.settings.first().desktopLocked).isTrue()
+            wiring.homeProfiles.switchTo(work.id)
+            change(true, 1)
+            assertThat(wiring.settingsRepository.settings.first().desktopLocked).isFalse()
+            wiring.homeProfiles.switchTo(1)
+            change(false, 1)
+            assertThat(wiring.settingsRepository.settings.first().desktopLocked).isFalse()
+            wiring.clear(vm)
+        } finally { wiring.close() }
+    }
+
+    @Test fun aRefusedDesktopLockGivesOneNotice() = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        try {
+            val vm = wiring.homeViewModel()
+            val notices = collectNotices(vm)
+            wiring.beforeSettingsFileWrite = { throw java.io.IOException("storage full") }
+            val write = vm.setDesktopLocked(true, 1)
+            awaitUntil("the refused lock") { write.isCompleted }
+            assertThat(notices).containsExactly(HomeNotice.ChangeNotSaved)
+            assertThat(wiring.settingsRepository.settings.first().desktopLocked).isFalse()
+            wiring.clear(vm)
+        } finally { wiring.close() }
+    }
+
     @Test fun addingAnAppToAFullHomeTellsTheScreen() = runTest {
         val wiring = ProductionWiring(context, this)
         try {

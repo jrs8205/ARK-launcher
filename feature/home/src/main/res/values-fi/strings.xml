@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">Profiilia ei voitu vaihtaa.</string>
     <string name="profile_switch_missing">Tätä profiilia ei enää ole.</string>
     <string name="home_dock_apps">Sovellukset</string>
+    <string name="home_options_lock">Lukitse työpöytä</string>
+    <string name="home_options_unlock">Avaa työpöydän lukitus</string>
 </resources>

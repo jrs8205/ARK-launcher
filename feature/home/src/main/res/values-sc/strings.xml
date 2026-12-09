@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">No est istadu possìbile cambiare su profilu.</string>
     <string name="profile_switch_missing">Custu profilu no esistit prus.</string>
     <string name="home_dock_apps">Aplicatziones</string>
+    <string name="home_options_lock">Bloca s’ischermu printzipale</string>
+    <string name="home_options_unlock">Isbloca s’ischermu printzipale</string>
 </resources>

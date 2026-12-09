@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">Profil değiştirilemedi.</string>
     <string name="profile_switch_missing">Bu profil artık yok.</string>
     <string name="home_dock_apps">Uygulamalar</string>
+    <string name="home_options_lock">Masaüstünü kilitle</string>
+    <string name="home_options_unlock">Masaüstü kilidini aç</string>
 </resources>

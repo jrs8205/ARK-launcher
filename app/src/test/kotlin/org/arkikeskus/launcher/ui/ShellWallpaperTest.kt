@@ -5,6 +5,17 @@ import android.app.WallpaperManager
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.setContent
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
+import org.arkikeskus.launcher.model.DockDrawerButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -74,6 +85,52 @@ class ShellWallpaperTest {
         val layouts = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
         return layouts.single().layoutInput.style.color
+    }
+
+    @Test fun aFullPageOffersLockFromTheDots() = menuFromFullPage("homeMenuPageDots", false)
+
+    @Test fun aFullLockedPageOffersUnlockFromTheStatusBar() = menuFromFullPage("homeMenuStatusBar", true)
+
+    private fun menuFromFullPage(tag: String, locked: Boolean) {
+        val settings = LauncherSettings(homeColumns = 3, homeRows = 3, showStatusBar = true,
+            showPageIndicator = true, desktopLocked = locked, defaultReminderDismissed = true)
+        val folders = (0 until 9).map { folder.copy(id = it + 1L, name = "Folder $it", cellX = it % 3, cellY = it / 3) }
+        val frame = HomeUiState(settings = settings, loaded = true, homeProfileId = 1, entries = folders, pageCount = 2)
+        var stored: Boolean? = null
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val shell = ViewModelProvider(activity)[LauncherShellViewModel::class.java]
+            activity.lifecycleScope.launch { shell.settings.collect { stored = it.desktopLocked } }
+            ViewModelProvider(activity)[org.arkikeskus.launcher.feature.home.HomeViewModel::class.java]
+                .setDesktopLocked(locked, frame.homeProfileId)
+        }
+        fun awaitLock(value: Boolean) = compose.waitUntil("desktop lock reaches $value", 10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            stored == value
+        }
+        awaitLock(locked)
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                org.arkikeskus.launcher.designsystem.theme.LauncherTheme {
+                    LauncherShell(frame, settings, onManageProfiles = {}, homeSignals = emptyFlow(), onOpenSettings = {})
+                }
+            }
+        }
+        val surface = compose.onNodeWithTag(tag)
+        surface.performTouchInput { down(center); up() }
+        val row = compose.onNodeWithText(if (locked) "Unlock desktop" else "Lock desktop")
+        row.assertDoesNotExist()
+        surface.performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(8f, center.y))
+            moveTo(androidx.compose.ui.geometry.Offset(90f, center.y))
+            advanceEventTime(android.view.ViewConfiguration.getLongPressTimeout().toLong() + 150)
+            up()
+        }
+        row.assertDoesNotExist()
+        surface.performTouchInput { longClick(position = androidx.compose.ui.geometry.Offset(8f, center.y)) }
+        row.assertExists()
+        row.performClick()
+        awaitLock(!locked)
     }
 
     @Test fun theShellPassesTheAnnouncedLookToHome() {

@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">Impossible de changer de profil.</string>
     <string name="profile_switch_missing">Ce profil n\'existe plus.</string>
     <string name="home_dock_apps">Applications</string>
+    <string name="home_options_lock">Verrouiller le bureau</string>
+    <string name="home_options_unlock">Déverrouiller le bureau</string>
 </resources>

@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -803,7 +804,10 @@ private fun HomeScreenOfProfile(
                     // When hidden we own the whole top zone (no inset, self-aligns to the cutout);
                     // otherwise reserve the system bar's height so the scrim fills it and glyphs clear it.
                     topInset = if (settings.hideSystemStatusBar) 0.dp else systemBarInset,
-                    modifier = Modifier
+                    modifier = Modifier.testTag("homeMenuStatusBar")
+                        .then(if (suppressThemedBar) Modifier else Modifier.homeMenuHold(above = false) { anchor, above ->
+                            homeOptions = anchor to above
+                        })
                         .fillMaxWidth()
                         // Blank with alpha, NOT by leaving composition: the bar is the Column sibling
                         // that pushes the workspace down, so removing it would jump the whole grid up
@@ -1150,6 +1154,11 @@ private fun HomeScreenOfProfile(
             anchor = anchor,
             preferAbove = above,
             items = buildList {
+                val lock = IconMenuItem(LauncherIcons.Lock,
+                    stringResource(if (settings.desktopLocked) R.string.home_options_unlock else R.string.home_options_lock)) {
+                    viewModel.setDesktopLocked(!settings.desktopLocked, profile)
+                }
+                if (settings.desktopLocked) add(lock)
                 addAll(homeWidgetAndProfileOptions(settings.desktopLocked, profiles.size, onWidgets = {
                     widgetPickerPackage = null
                     showWidgetPicker = true
@@ -1157,6 +1166,7 @@ private fun HomeScreenOfProfile(
                 add(IconMenuItem(R.drawable.ic_home_settings, stringResource(R.string.home_options_settings)) {
                     onOpenSettings()
                 })
+                if (!settings.desktopLocked) add(lock)
                 add(IconMenuItem(R.drawable.ic_wallpaper, stringResource(R.string.home_options_wallpaper)) {
                     runCatching {
                         context.startActivity(

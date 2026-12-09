@@ -50,6 +50,7 @@ import org.arkikeskus.launcher.data.SettingsRepository
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.profile.homeProfileContent
 import org.arkikeskus.launcher.data.profile.HomeProfileRepository
+import org.arkikeskus.launcher.data.profile.writingForHomeProfile
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.HomeProfile
@@ -1049,6 +1050,10 @@ class HomeViewModel @Inject constructor(
      *  profile on, it would be kept among that one's values, for a folder it does not have. */
     fun setFolderIcon(folderId: Long, icon: CustomIcon?, profile: Long) =
         viewModelScope.launchSettingsWrite(::notify) { onLayoutOf(profile) { customIcons.setFolderIcon(FolderIconKey.home(folderId), icon) } }
+
+    fun setDesktopLocked(locked: Boolean, profile: Long) = viewModelScope.launchSettingsWrite(::notify) {
+        writingForHomeProfile(profile) { settingsRepository.setDesktopLocked(locked) }
+    }
 
     /** "Edit" saved for [app]: its name (null = left as it was) and its icon (null = the app's own). */
     fun editApp(app: AppItem, name: String?, icon: CustomIcon?) = viewModelScope.launchSettingsWrite(::notify) {

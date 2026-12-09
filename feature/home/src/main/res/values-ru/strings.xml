@@ -172,4 +172,6 @@
     <string name="profile_switch_refused">Не удалось сменить профиль.</string>
     <string name="profile_switch_missing">Этого профиля больше нет.</string>
     <string name="home_dock_apps">Приложения</string>
+    <string name="home_options_lock">Заблокировать рабочий стол</string>
+    <string name="home_options_unlock">Разблокировать рабочий стол</string>
 </resources>
