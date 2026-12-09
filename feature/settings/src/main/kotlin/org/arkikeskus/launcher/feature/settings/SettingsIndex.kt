@@ -215,6 +215,7 @@ internal object SettingsIndex {
         }
         SettingsCategory.GESTURES.let { c ->
             row("G1", c, R.string.settings_swipe_up_drawer)
+            row("G8", c, R.string.settings_drawer_open_haptic)
             row("G2", c, R.string.settings_swipe_down_notif)
             row("G3", c, R.string.settings_folder_swipe_first_app, R.string.settings_folder_swipe_first_app_desc)
             row("G4", c, R.string.settings_left_edge)

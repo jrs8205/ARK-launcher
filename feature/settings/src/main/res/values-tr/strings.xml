@@ -329,4 +329,5 @@
     <string name="settings_profile_active">Kullanımda</string>
     <string name="settings_profile_editing">Düzenlenen profil: %1$s</string>
     <string name="settings_profile_row_mark">Her profil için ayrı ayarlanır</string>
+    <string name="settings_drawer_open_haptic">Uygulama çekmecesi açıldığında titreştir</string>
 </resources>

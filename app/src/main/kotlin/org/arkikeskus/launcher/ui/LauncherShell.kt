@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -137,7 +139,16 @@ fun LauncherShell(
     // A drawer icon's Widgets row: the home screen opens its picker on this package once the drawer is away.
     var showWidgetsFor by remember(settings.homeProfileId) { mutableStateOf<String?>(null) }
 
+    val openingFeedback = remember { DrawerOpeningFeedback() }
+    val view = LocalView.current
+    fun openingDecided(target: Float) {
+        if (openingFeedback.decide(target == 1f, settings.drawerOpenHaptic)) {
+            view.performHapticFeedback(drawerOpeningTick(Build.VERSION.SDK_INT))
+        }
+    }
+
     fun animateProgress(target: Float) {
+        openingDecided(target)
         isDraggingDrawer = false
         dragJob?.cancel()
         dragJob = scope.launch { progress.animateTo(target, settleSpring) }
@@ -147,6 +158,7 @@ fun LauncherShell(
         if (!isDraggingDrawer) {
             isDraggingDrawer = true
             dragProgress = progress.value
+            openingFeedback.beginDrag(dragProgress)
         }
         // Swipe up (negative dy) increases progress; clamp to [0, 1].
         val target = (dragProgress - dyPx / shellHeightPx).coerceIn(0f, 1f)
@@ -166,6 +178,7 @@ fun LauncherShell(
             velocityPxPerSec > flingThreshold -> 0f  // fast down → close
             else -> if (currentVal > 0.4f) 1f else 0f
         }
+        openingDecided(target)
         dragJob?.cancel()
         dragJob = scope.launch {
             progress.snapTo(currentVal)
@@ -298,6 +311,7 @@ fun LauncherShell(
                 // with alpha rather than translated, so its (still-mounted) gesture keeps reporting
                 // accurate local coordinates; progress is snapped shut so it's closed after the drop.
                 onDragOutStart = {
+                    openingFeedback.decide(open = false, enabled = false)
                     isDraggingDrawer = false
                     scope.launch { progress.snapTo(0f) }
                 },

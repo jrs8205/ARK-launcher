@@ -28,6 +28,9 @@ internal fun GesturesRows(s: LauncherSettings, allApps: List<AppItem>, actions: 
     SettingRow("G1") {
         SwitchRow(stringResource(R.string.settings_swipe_up_drawer), s.swipeUpForDrawer, actions::setSwipeUp)
     }
+    SettingRow("G8") {
+        SwitchRow(stringResource(R.string.settings_drawer_open_haptic), s.drawerOpenHaptic, actions::setDrawerOpenHaptic)
+    }
     SettingRow("G2") {
         SwitchRow(stringResource(R.string.settings_swipe_down_notif), s.swipeDownForNotifications, actions::setSwipeDown)
     }

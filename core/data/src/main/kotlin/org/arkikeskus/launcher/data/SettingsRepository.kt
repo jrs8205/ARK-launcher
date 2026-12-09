@@ -117,6 +117,7 @@ class SettingsRepository @Inject constructor(
             showDrawerFolderNames = p[Keys.SHOW_DRAWER_FOLDER_NAMES] ?: true,
             dockBackgroundOpacity = (p[Keys.DOCK_OPACITY] ?: 0.35f).coerceIn(0f, 1f),
             dockBottomSpacing = (p[Keys.DOCK_BOTTOM_SPACING] ?: 0).coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING),
+            drawerOpenHaptic = p[Keys.DRAWER_OPEN_HAPTIC] ?: false,
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
             showPageIndicator = p[Keys.SHOW_PAGE_INDICATOR] ?: true,
             homePageMarker = (p[Keys.HOME_PAGE_MARKER] ?: LauncherSettings.MARKER_RING)
@@ -643,6 +644,7 @@ class SettingsRepository @Inject constructor(
     /** Room under the dock in dp (issue #24), clamped to 0..[LauncherSettings.MAX_DOCK_BOTTOM_SPACING]. */
     suspend fun setDockBottomSpacing(value: Int) =
         edit { it[Keys.DOCK_BOTTOM_SPACING] = value.coerceIn(0, LauncherSettings.MAX_DOCK_BOTTOM_SPACING) }
+    suspend fun setDrawerOpenHaptic(value: Boolean) = edit { it[Keys.DRAWER_OPEN_HAPTIC] = value }
     suspend fun setDrawerBackgroundOpacity(value: Float) = edit { it[Keys.DRAWER_OPACITY] = value.coerceIn(0f, 1f) }
     suspend fun setShowPageIndicator(value: Boolean) = edit { it[Keys.SHOW_PAGE_INDICATOR] = value }
     /** Home-page marker style of the page dots (see LauncherSettings.MARKER_*). */
@@ -1114,6 +1116,7 @@ class SettingsRepository @Inject constructor(
         val SHOW_DRAWER_FOLDER_NAMES = booleanPreferencesKey("show_drawer_folder_names")
         val DOCK_OPACITY = floatPreferencesKey("dock_opacity")
         val DOCK_BOTTOM_SPACING = intPreferencesKey("dock_bottom_spacing")
+        val DRAWER_OPEN_HAPTIC = booleanPreferencesKey("drawer_open_haptic")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
         val SHOW_PAGE_INDICATOR = booleanPreferencesKey("show_page_indicator")
         val HOME_PAGE_MARKER = stringPreferencesKey("home_page_marker")
@@ -1272,6 +1275,7 @@ class SettingsRepository @Inject constructor(
          *  registered type — a wrong-typed value in an edited/corrupted backup would otherwise be
          *  stored under the same key name and crash every settings read with a ClassCastException. */
         val BOOLEAN_KEYS = setOf(
+            "drawer_open_haptic",
             "dock_enabled", "show_drawer_search", "swipe_up_drawer", "swipe_down_notif", "folder_swipe_first_app",
             "hide_home_apps_from_drawer", "widget_inset_like_icons",
             "show_dock_labels", "show_home_labels", "show_drawer_labels", "show_page_indicator",

@@ -329,4 +329,5 @@
     <string name="settings_profile_active">In use</string>
     <string name="settings_profile_editing">Editing profile: %1$s</string>
     <string name="settings_profile_row_mark">Set separately for each profile</string>
+    <string name="settings_drawer_open_haptic">Vibrate when the app drawer opens</string>
 </resources>

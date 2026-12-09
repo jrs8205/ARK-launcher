@@ -228,6 +228,7 @@ data class LauncherSettings(
     val homePageCount: Int = 0,
     /** The home profile these settings are of: the one that is on (`HomeProfile.id`). */
     val homeProfileId: Long = HomeProfile.FIRST_ID,
+    val drawerOpenHaptic: Boolean = false,
 ) {
     companion object {
         const val COUNT_NUMBER = "number"

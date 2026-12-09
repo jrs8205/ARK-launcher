@@ -53,6 +53,7 @@ internal interface SettingsActions {
     fun setShowDrawerFolderNames(value: Boolean)
     fun setDockBackgroundOpacity(value: Float)
     fun setDockBottomSpacing(value: Int)
+    fun setDrawerOpenHaptic(value: Boolean)
     fun setDrawerBackgroundOpacity(value: Float)
     fun setShowPageIndicator(value: Boolean)
     fun setHomePageMarker(value: String)
