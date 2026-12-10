@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -48,11 +49,8 @@ internal fun LiftedFolderImage(
             }
             .width(width)
             .graphicsLayer {
-                alpha = 0.92f
-                scaleX = 1.1f
-                scaleY = 1.1f
-                // Lifted about the icon's centre, the point under the finger, not the box's.
-                transformOrigin = TransformOrigin(0.5f, if (size.height > 0f) halfIconPx / size.height else 0.5f)
+                alpha = LIFTED_HOME_ALPHA
+                scaleLiftedHomeIcon(halfIconPx)
             },
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -68,4 +66,13 @@ internal fun LiftedFolderImage(
             customIcon = folder.icon,
         )
     }
+}
+
+internal const val LIFTED_HOME_ALPHA = 0.92f
+
+/** The icon stays centred on the finger even when the tile also draws a label below it. */
+internal fun GraphicsLayerScope.scaleLiftedHomeIcon(halfIconPx: Float) {
+    scaleX = 1.1f
+    scaleY = 1.1f
+    transformOrigin = TransformOrigin(0.5f, if (size.height > 0f) halfIconPx / size.height else 0.5f)
 }

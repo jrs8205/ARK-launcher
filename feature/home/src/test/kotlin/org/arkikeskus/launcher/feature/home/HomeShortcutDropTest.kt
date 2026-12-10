@@ -145,11 +145,8 @@ class HomeShortcutDropTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun gridPageIsVisibleOverAnOpaqueDock() {
         show()
-        hold("Page")
-        val at = drag.dockSlots.first().center
-        move(at)
-        assertThat(pixelAt(snapshot(), at)).isEqualTo(android.graphics.Color.MAGENTA)
-        release()
+        val width = compose.onNodeWithContentDescription("Page", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+        checkLiftedPage("Page", width)
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -157,13 +154,27 @@ class HomeShortcutDropTest {
         show()
         openFolder()
         val width = compose.onNode(hasContentDescription("Bookmark") and hasAnyAncestor(hasTestTag("folderCard")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
-        hold("Bookmark")
+        checkLiftedPage("Bookmark", width)
+    }
+
+    private fun checkLiftedPage(label: String, sourceWidth: Float) {
+        hold(label)
         val at = drag.dockSlots.first().center
         move(at)
         val image = snapshot()
-        val pixels = (-80..80).filter { pixelAt(image, at + Offset(it.toFloat(), 0f)) == android.graphics.Color.MAGENTA }
-        assertThat(pixels.size.toFloat()).isWithin(2f).of(width)
-        assertThat((pixels.first() + pixels.last()) / 2f).isWithin(1.5f).of(0f)
+        fun isPage(point: Offset): Boolean {
+            val color = pixelAt(image, point)
+            return android.graphics.Color.red(color) > 220 && android.graphics.Color.blue(color) > 220 &&
+                android.graphics.Color.green(color) < 40
+        }
+        assertThat(isPage(at)).isTrue()
+        val radius = sourceWidth.toInt() / 2 + 9
+        for (axis in listOf(Offset(1f, 0f), Offset(0f, 1f))) {
+            val pixels = (-radius..radius).filter { isPage(at + axis * it.toFloat()) }
+            assertThat(pixels.size.toFloat()).isWithin(2f).of(sourceWidth * 1.1f)
+            assertThat((pixels.first() + pixels.last()) / 2f).isWithin(1.5f).of(0f)
+        }
+        assertThat(pixelAt(image, at)).isNotEqualTo(android.graphics.Color.MAGENTA)
         release()
     }
 

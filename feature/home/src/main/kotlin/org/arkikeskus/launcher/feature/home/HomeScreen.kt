@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -1087,13 +1088,19 @@ private fun HomeScreenOfProfile(
                 (openFolder?.children?.find { it.rowId == liftedPageId } as? FolderChild.Shortcut)?.shortcut
             }
             if (page != null) {
-                val size = dragController.shortcutIconSize
-                val width = if (fromGrid) with(LocalDensity.current) { (homeWidthPx / settings.homeColumns.coerceAtLeast(1)).toDp() } else size
-                Box(Modifier.offset {
-                    val at = dragController.rootPosition - homeOrigin
-                    IntOffset((at.x - width.toPx() / 2f).roundToInt(), (at.y - size.toPx() / 2f).roundToInt())
-                }.width(width), contentAlignment = Alignment.TopCenter) {
-                    WallpaperLabels(gridInk, auto) { ShortcutIconContent(page, fromGrid && settings.showHomeLabels, gridInk, size) }
+                val iconSize = dragController.shortcutIconSize
+                val width = if (fromGrid) with(LocalDensity.current) { (homeWidthPx / settings.homeColumns.coerceAtLeast(1)).toDp() } else iconSize
+                Box(
+                    modifier = Modifier.offset {
+                        val at = dragController.rootPosition - homeOrigin
+                        IntOffset((at.x - width.toPx() / 2f).roundToInt(), (at.y - iconSize.toPx() / 2f).roundToInt())
+                    }.width(width)
+                        .graphicsLayer { scaleLiftedHomeIcon(iconSize.toPx() / 2f) }
+                        // Fade the tile inside the scale so the opacity layer cannot clip the larger copy.
+                        .alpha(LIFTED_HOME_ALPHA),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    WallpaperLabels(gridInk, auto) { ShortcutIconContent(page, fromGrid && settings.showHomeLabels, gridInk, iconSize) }
                 }
             }
         }
