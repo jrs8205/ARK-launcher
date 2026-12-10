@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Configurações</string>
     <string name="settings_set_default">Definir como tela inicial padrão</string>
-    <string name="settings_default_current">O ARK-Launcher é sua tela inicial padrão</string>
+    <string name="settings_default_current">O ARK-Launcher é sua tela inicial padrão. Toque para alterar.</string>
     <string name="settings_default_tap">Toque para definir o ARK-Launcher como app de tela inicial</string>
     <string name="settings_gestures">Gestos</string>
     <string name="settings_show_weather">Clima no widget</string>

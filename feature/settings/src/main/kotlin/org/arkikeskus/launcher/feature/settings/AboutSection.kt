@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +45,17 @@ internal fun DefaultLauncherRow() {
             if (isDefaultLauncher) R.string.settings_default_current else R.string.settings_default_tap,
         ),
     ) {
-        runCatching { setDefaultLauncher.launch(DefaultLauncher.requestIntent(context)) }
+        if (isDefaultLauncher) {
+            try {
+                setDefaultLauncher.launch(Intent(Settings.ACTION_HOME_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                runCatching { setDefaultLauncher.launch(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            } catch (_: SecurityException) {
+                // A restricted profile may have no access to the settings page.
+            }
+        } else {
+            runCatching { setDefaultLauncher.launch(DefaultLauncher.requestIntent(context)) }
+        }
     }
 }
 

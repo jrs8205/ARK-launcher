@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Asetukset</string>
     <string name="settings_set_default">Aseta oletuslauncheriksi</string>
-    <string name="settings_default_current">ARK-Launcher on oletuslauncherisi</string>
+    <string name="settings_default_current">ARK-Launcher on oletuslauncherisi. Vaihda napauttamalla.</string>
     <string name="settings_default_tap">Napauta asettaaksesi ARK-Launcherin oletukseksi</string>
     <string name="settings_gestures">Eleet</string>
     <string name="settings_show_weather">Sää widgetissä</string>

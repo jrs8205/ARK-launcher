@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Ustawienia</string>
     <string name="settings_set_default">Ustaw jako domyślny launcher</string>
-    <string name="settings_default_current">ARK-Launcher jest twoim domyślnym launcherem</string>
+    <string name="settings_default_current">ARK-Launcher jest twoim domyślnym launcherem. Dotknij, aby go zmienić.</string>
     <string name="settings_default_tap">Dotknij, aby ustawić ARK-Launcher jako aplikację ekranu głównego</string>
     <string name="settings_gestures">Gesty</string>
     <string name="settings_show_weather">Pogoda w widżecie</string>

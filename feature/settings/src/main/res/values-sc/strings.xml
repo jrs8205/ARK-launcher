@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Impostatziones</string>
     <string name="settings_set_default">Imposta comente aviadore de aplicatziones predefinidu</string>
-    <string name="settings_default_current">ARK-Launcher est s\'aviadore de aplicatziones predefinidu tuo</string>
+    <string name="settings_default_current">ARK-Launcher est s\'aviadore de aplicatziones predefinidu tuo. Toca pro lu cambiare.</string>
     <string name="settings_default_tap">Toca pro impostare ARK-Launcher comente aplicatzione de s\'ischermu printzipale</string>
     <string name="settings_gestures">Gestos</string>
     <string name="settings_show_weather">Mèteu in su trastu</string>

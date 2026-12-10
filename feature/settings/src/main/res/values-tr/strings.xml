@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Ayarlar</string>
     <string name="settings_set_default">Varsayılan başlatıcı yap</string>
-    <string name="settings_default_current">ARK-Launcher varsayılan başlatıcınız</string>
+    <string name="settings_default_current">ARK-Launcher varsayılan başlatıcınız. Değiştirmek için dokunun.</string>
     <string name="settings_default_tap">ARK-Launcher\'ı ana ekran uygulamanız yapmak için dokunun</string>
     <string name="settings_gestures">Hareketler</string>
     <string name="settings_show_weather">Widget\'ta hava durumu</string>

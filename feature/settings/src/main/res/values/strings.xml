@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Settings</string>
     <string name="settings_set_default">Set as default launcher</string>
-    <string name="settings_default_current">ARK-Launcher is your default launcher</string>
+    <string name="settings_default_current">ARK-Launcher is your default launcher. Tap to change.</string>
     <string name="settings_default_tap">Tap to set ARK-Launcher as your home app</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_show_weather">Weather in the widget</string>

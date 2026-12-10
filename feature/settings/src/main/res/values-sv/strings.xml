@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Inställningar</string>
     <string name="settings_set_default">Ange som startskärmsapp</string>
-    <string name="settings_default_current">ARK-Launcher är din startskärmsapp</string>
+    <string name="settings_default_current">ARK-Launcher är din startskärmsapp. Tryck för att byta.</string>
     <string name="settings_default_tap">Tryck för att ange ARK-Launcher som startskärmsapp</string>
     <string name="settings_gestures">Rörelser</string>
     <string name="settings_show_weather">Väder i widgeten</string>

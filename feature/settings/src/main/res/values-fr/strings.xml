@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Paramètres</string>
     <string name="settings_set_default">Définir comme lanceur par défaut</string>
-    <string name="settings_default_current">ARK-Launcher est votre lanceur par défaut</string>
+    <string name="settings_default_current">ARK-Launcher est votre lanceur par défaut. Appuyez pour en changer.</string>
     <string name="settings_default_tap">Appuyez pour définir ARK-Launcher comme application d\'accueil</string>
     <string name="settings_gestures">Gestes</string>
     <string name="settings_show_weather">Météo dans le widget</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_set_default">Als Standard-Launcher festlegen</string>
-    <string name="settings_default_current">ARK-Launcher ist dein Standard-Launcher</string>
+    <string name="settings_default_current">ARK-Launcher ist dein Standard-Launcher. Tippe, um das zu ändern.</string>
     <string name="settings_default_tap">Tippe, um ARK-Launcher als Standard-Launcher festzulegen</string>
     <string name="settings_gestures">Gesten</string>
     <string name="settings_show_weather">Wetter im Widget</string>

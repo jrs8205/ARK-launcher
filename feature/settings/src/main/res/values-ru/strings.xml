@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Настройки</string>
     <string name="settings_set_default">Сделать лаунчером по умолчанию</string>
-    <string name="settings_default_current">ARK-Launcher используется по умолчанию</string>
+    <string name="settings_default_current">ARK-Launcher используется по умолчанию. Нажмите, чтобы изменить.</string>
     <string name="settings_default_tap">Нажмите, чтобы выбрать ARK-Launcher для главного экрана</string>
     <string name="settings_gestures">Жесты</string>
     <string name="settings_show_weather">Погода в виджете</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Configuración</string>
     <string name="settings_set_default">Establecer como launcher predeterminado</string>
-    <string name="settings_default_current">ARK-Launcher es tu launcher predeterminado</string>
+    <string name="settings_default_current">ARK-Launcher es tu launcher predeterminado. Toca para cambiarlo.</string>
     <string name="settings_default_tap">Toca para usar ARK-Launcher como aplicación de inicio</string>
     <string name="settings_gestures">Gestos</string>
     <string name="settings_show_weather">Clima en el widget</string>
