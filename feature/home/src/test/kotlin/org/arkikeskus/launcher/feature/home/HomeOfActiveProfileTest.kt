@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -662,6 +665,47 @@ class HomeOfActiveProfileTest {
             }
             compose.waitForIdle()
             assertThat(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()).isEqualTo("Page is unavailable")
+        } finally {
+            present.value = false
+            compose.waitForIdle()
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
+    @Config(qualifiers = "en-w400dp-h720dp")
+    @Test fun tappedHomeFolderFollowsThePositionSetting() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        val vm = whileTheMainLooperTurns { wiring.homeViewModel() }
+        val glow = ChargeGlowViewModel(BatteryMonitor(context))
+        val centered = mutableStateOf(true)
+        val present = mutableStateOf(true)
+        var insetDifference = 0
+        try {
+            compose.setContent {
+                val bars = WindowInsets.systemBars
+                val density = LocalDensity.current
+                insetDifference = bars.getTop(density) - bars.getBottom(density)
+                val frame = loaded(1).copy(
+                    entries = listOf(PlacedFolder(21, "Corner", emptyList(), 0, 0, 0)),
+                    settings = LauncherSettings(centerHomeFolders = centered.value, defaultReminderDismissed = true),
+                )
+                if (present.value) HomeScreen(frame, viewModel = vm, chargeGlow = glow,
+                    onOpenDrawer = {}, onOpenSettings = {}, onManageProfiles = {})
+            }
+            fun tapCorner() = compose.onNodeWithText("Corner").performTouchInput { click() }
+            tapCorner()
+            val scrim = compose.onNodeWithTag("folderScrim")
+            val root = scrim.fetchSemanticsNode().boundsInRoot
+            fun card() = compose.onNodeWithTag("folderCard").fetchSemanticsNode().boundsInRoot
+            assertThat(card().center.y).isWithin(2f).of(root.center.y + insetDifference / 2f)
+            scrim.performTouchInput { click(Offset(2f, height - 2f)) }
+            compose.runOnIdle { centered.value = false }
+            val icon = compose.onNodeWithText("Corner").fetchSemanticsNode().boundsInRoot
+            tapCorner()
+            assertThat(card().top).isAtLeast(icon.bottom - 1f)
+            assertThat(card().center.y).isLessThan(root.center.y - 8f)
         } finally {
             present.value = false
             compose.waitForIdle()
