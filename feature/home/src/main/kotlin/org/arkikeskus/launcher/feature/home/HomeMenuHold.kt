@@ -18,10 +18,16 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import org.arkikeskus.launcher.ui.HomeDragController
+import org.arkikeskus.launcher.ui.awaitHoldRelease
 import kotlin.math.roundToInt
 
 @Composable
-internal fun Modifier.homeMenuHold(above: Boolean, onOpen: (IntOffset, Boolean) -> Unit): Modifier {
+internal fun Modifier.homeMenuHold(
+    dragController: HomeDragController,
+    above: Boolean,
+    onOpen: (IntOffset, Boolean) -> Unit,
+): Modifier {
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val open by rememberUpdatedState(onOpen)
     val haptics = LocalHapticFeedback.current
@@ -31,7 +37,7 @@ internal fun Modifier.homeMenuHold(above: Boolean, onOpen: (IntOffset, Boolean) 
     }
     return onGloballyPositioned { bounds = it.boundsInRoot() }
         .semantics { onLongClick { show(bounds.center.x); true } }
-        .pointerInput(above, haptics) {
+        .pointerInput(dragController, above, haptics) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -42,7 +48,16 @@ internal fun Modifier.homeMenuHold(above: Boolean, onOpen: (IntOffset, Boolean) 
                     } while (true)
                     true
                 }
-                if (ended == null) show(bounds.left + down.position.x)
+                if (ended == null && !dragController.homeMenuHeld) {
+                    // The root checks this before the held finger's moves reach this modifier.
+                    dragController.homeMenuHeld = true
+                    try {
+                        show(bounds.left + down.position.x)
+                        awaitHoldRelease(down.id)
+                    } finally {
+                        dragController.homeMenuHeld = false
+                    }
+                }
             }
         }
 }

@@ -121,6 +121,10 @@ class HomeDragController {
      */
     var localGestureActive by mutableStateOf(false)
 
+    /** The dots or status bar opened the home menu and still own the pointer. A widget editor
+     * can independently keep [localGestureActive] set across the whole hold. */
+    var homeMenuHeld = false
+
     /**
      * The home folders whose icons fingers are down on, by the pointer that pressed each (PointerId.value),
      * from that DOWN until its gesture ends (set and cleared by the grid's folder tiles). The root swipe

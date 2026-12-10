@@ -813,7 +813,7 @@ private fun HomeScreenOfProfile(
                     // otherwise reserve the system bar's height so the scrim fills it and glyphs clear it.
                     topInset = if (settings.hideSystemStatusBar) 0.dp else systemBarInset,
                     modifier = Modifier.testTag("homeMenuStatusBar")
-                        .then(if (suppressThemedBar) Modifier else Modifier.homeMenuHold(above = false) { anchor, above ->
+                        .then(if (suppressThemedBar) Modifier else Modifier.homeMenuHold(dragController, above = false) { anchor, above ->
                             homeOptions = anchor to above
                         })
                         .fillMaxWidth()
@@ -1478,9 +1478,9 @@ internal fun Modifier.pixelHomeSwipe(
                     pressedFolder = dragController.pressedFolder(down.id.value)
                 }
 
-                // Never steal a real long-press drag (an app/dock item, or a folder/shortcut).
+                // A completed hold owns the pointer through release, including a hold that opened only a menu.
                 if (dragController.isDragging ||
-                    dragController.localGestureActive ||
+                    dragController.localGestureActive || dragController.homeMenuHeld ||
                     dragController.localDragging
                 ) {
                     break

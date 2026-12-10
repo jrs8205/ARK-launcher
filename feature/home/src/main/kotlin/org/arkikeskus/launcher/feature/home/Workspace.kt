@@ -1828,7 +1828,7 @@ internal fun Workspace(
                     homeMarker = homePageMarker,
                     ink = pageIndicatorInk,
                     modifier = Modifier.testTag("homeMenuPageDots")
-                        .homeMenuHold(above = true, onOpen = onEmptyAreaMenu)
+                        .homeMenuHold(dragController, above = true, onOpen = onEmptyAreaMenu)
                         .fillMaxWidth()
                         .padding(vertical = PAGE_DOTS_PADDING),
                 )
