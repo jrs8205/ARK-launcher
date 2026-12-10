@@ -1,0 +1,11 @@
+New
+- Pinned web pages and other shortcuts can go into folders, on the home screen and in the dock.
+- Folders can open in the middle of the screen and show more rows.
+- Clock widget: lines on or off, date format.
+- Dock: app drawer button, spacing.
+- Home menu from the page dots; Lock desktop.
+
+Fixed
+- Icon packs: icons no longer vanish or lose the pack's look.
+- The intro's buttons answer every press.
+- Settings opens Android's home app choice.
