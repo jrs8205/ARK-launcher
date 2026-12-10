@@ -80,7 +80,9 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
 - **Paged home screen** with free icon placement and smooth drag-and-drop — move icons within a
   page, across pages, and between the home grid and the dock. Drag an app from the drawer straight
   onto any page.
-- **Dock** of favorite apps and folders (reorder, drag in/out; drop an app onto a dock app to make a folder).
+- **Dock** of favorite apps and folders (reorder, drag in/out; drop an app onto a dock app to make a folder),
+  with an optional **app drawer button** at its start, middle or end, and the space above it and at its
+  sides set to your liking (Settings ▸ Dock).
 - **Profiles** — up to eight home screens of your own (Settings ▸ Profiles), each with its own pages, dock,
   widgets and folders, its own grid and look (base colour, font, icons, labels, the app drawer's background
   and picture) and its own desktop lock. A new profile starts empty or as a copy of the current one. Switch
@@ -96,8 +98,8 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   - a **calculator / unit converter** (type `12*7` or `100 cm to in`).
   - plus an optional **most-used apps** row. With **Count apps opened elsewhere** (off by default; needs
     Android's usage access) an app opened from a notification, a widget or another app counts too.
-  - The search field can sit **at the bottom**, within reach of the thumb, and the search can **find
-    hidden apps** by name when you ask it to.
+  - The search field and the most used apps can sit **at the bottom**, within reach of the thumb, and the
+    search can **find hidden apps** by name when you ask it to. The drawer can **vibrate** as it opens.
 - **Home-screen widgets** — browse large previews, tap Add or drag a preview onto the home screen.
   Long-press and continue dragging to move a widget; hold at a screen edge to change pages.
   Resize handles show the footprint and respect the widget's size limits; compatible widgets can
@@ -105,9 +107,14 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   Built-in clock (with the next event, alarm and optional weather), battery and notification
   widgets adapt to their size and offer translucent or themed backgrounds in Settings ▸ Widgets.
 - **Folders** on the home screen and inside the drawer: a tap opens a folder in a card by its icon, the same
-  card in both places; on the home screen a pencil opens its editor, in the drawer a hold on the folder does.
-  A drawer folder can be dragged to the home screen, where a copy of it is made. The apps of a folder can be
-  sorted A–Z in its editor, on the home screen and in the drawer.
+  card in both places, with as many rows as fit; a home screen folder can open in the middle of the screen
+  instead. On the home screen a pencil opens its editor, in the drawer a hold on the folder does. A drawer
+  folder can be dragged to the home screen, where a copy of it is made. The apps of a folder can be sorted
+  A–Z in its editor, on the home screen and in the drawer.
+- **Pinned shortcuts in folders**: a web page pinned from the browser, a chat or any other pinned shortcut
+  can be dragged into a folder on the home screen or in the dock, or onto another icon to make one. It
+  starts from the folder's card, can be reordered and dragged out again, and a hold on it offers its own
+  icon and **Remove from folder**.
 - **Notification dots / badges** (via a notification-listener service; dot or Nova-style count).
 - **People widget**: messages, missed calls and mail grouped by person as tiles, with optional
   batch delivery that holds others' messages in the launcher's widgets, badges and status bar until
@@ -158,12 +165,14 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   the top of the screen to the bottom, with a strength slider; the system bars' icons stay readable
   over it.
 - **Folder settings on one page** (Settings ▸ Folders) — folder names on the home screen and in the app
-  drawer, folder columns, the app drawer's own folders and their order, and what an open folder looks
-  like: app names, icon size, row spacing, and a background colour and opacity of your own (the text
-  turns dark or light to match).
+  drawer, folder columns, the app drawer's own folders and their order, where a home screen folder opens (by
+  its icon or in the middle of the screen), and what an open folder looks like: app names, icon size, row spacing, a
+  background colour and opacity of your own (the text turns dark or light to match) and a **label colour**
+  for the apps inside.
 - **Clock and weather widget look** — background colour and opacity, text size, and a weather icon
   that is standard, colourful or animated, in three sizes, with a moon by night. The temperature is in
-  Fahrenheit where the region uses it.
+  Fahrenheit where the region uses it. The date, the next alarm and the calendar events can each be
+  switched off, and the date's format chosen: automatic, short or numbers.
 - **Hide the system navigation bar** on the home screen and the app drawer (swipe up from the bottom
   edge to show it for a moment).
 - **Screensaver** — ARK-Launcher can be chosen as Android's screensaver (Settings ▸ Display ▸ Screen
@@ -177,9 +186,11 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   one profile, the one in use; restoring it replaces that profile and removes the others, and asks first.
 - **Double-tap to lock** — double-tap empty home-screen space to lock the screen (opt-in; uses a
   minimal accessibility service that reads nothing).
-- **Lock desktop** — a toggle that prevents accidental moving, removing, or adding of items.
+- **Lock desktop** — a toggle that prevents accidental moving, removing, or adding of items, in Settings and
+  in the home screen's menu.
 - **Pixel-style long-press menus** with app shortcuts and actions, plus an **empty-area menu**
-  (home settings / wallpaper), all in one consistent visual style.
+  (home settings / wallpaper), all in one consistent visual style. The menu also opens with a hold on the
+  page dots or on the launcher's own status bar, so it can be reached on a full page.
 - Hide apps from the drawer, rename apps with custom labels, and a self-contained settings screen.
 
 ## Tech stack
