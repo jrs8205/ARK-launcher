@@ -1,6 +1,11 @@
 package org.arkikeskus.launcher.feature.home
 
 import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import org.robolectric.annotation.GraphicsMode
 import android.os.Process
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,17 +47,17 @@ class FolderCardAnchorTest {
     private val folder = PlacedFolder(id = 7, name = "Tools", children = apps.folderRows(), page = 0, cellX = 0, cellY = 0)
     private val covers = SystemBarCovers()
 
-    private fun show(anchorBounds: Rect?, folder: PlacedFolder = this.folder, centered: Boolean = false) {
+    private fun show(anchorBounds: Rect?, folder: PlacedFolder = this.folder, centered: Boolean = false, centeredChoice: () -> Boolean = { centered }) {
         compose.setContent {
             CompositionLocalProvider(LocalSystemBarCovers provides covers) {
                 LauncherTheme {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(Color.White)) {
                         FolderCard(
                             folder = folder, badges = emptyMap(), badgeShowCount = false, badgeScale = 1f, locked = false,
                             dragController = HomeDragController(), onRename = {}, onAppClick = {},
                             onRenameApp = {}, onRemoveFromFolder = {}, onPinShortcut = {}, onReorder = { _, _ -> },
                             onDropOnHome = { _, _, _, _ -> }, onDropOnDock = { _, _ -> }, onDropOnRemove = {},
-                            onDragOutEnd = {}, onDismiss = {}, anchorBounds = anchorBounds, centered = centered,
+                            onDragOutEnd = {}, onDismiss = {}, anchorBounds = anchorBounds, centered = centeredChoice(),
                         )
                     }
                 }
@@ -68,6 +73,22 @@ class FolderCardAnchorTest {
         assertThat(card().center.y).isWithin(20f).of(root.center.y)
         assertThat(covers.homeDim).isEqualTo(0.5f)
         assertThat(carets()).isEmpty()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun onlyTheCenteredCardDarkensTheDrawnHome() {
+        val centered = androidx.compose.runtime.mutableStateOf(true)
+        show(upperIcon, centeredChoice = { centered.value })
+        val view = (compose as AndroidComposeTestRule<*, *>).activity.window.decorView
+        fun corner(): Int {
+            val area = compose.onNodeWithTag("folderScrim").fetchSemanticsNode().boundsInWindow
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnIdle { view.draw(android.graphics.Canvas(bitmap)) }
+            return android.graphics.Color.red(bitmap.getPixel(area.left.toInt() + 2, area.top.toInt() + 2))
+        }
+        assertThat(corner()).isIn(126..129)
+        compose.runOnIdle { centered.value = false }
+        assertThat(corner()).isEqualTo(255)
     }
 
     private fun card() = compose.onNodeWithTag("folderCard").fetchSemanticsNode().boundsInRoot
