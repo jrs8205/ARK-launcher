@@ -171,7 +171,7 @@ fun Dock(
     // it to a new slot, so it folds only after resting there (Launcher3's folder-creation hover).
     val incomingOnto by remember {
         derivedStateOf {
-            if (!incoming || dragController.draggedApp == null) return@derivedStateOf -1
+            if (!incoming || (dragController.draggedApp == null && dragController.draggedShortcutId == null)) return@derivedStateOf -1
             val p = dragController.rootPosition
             if (dragController.isOverDock(p)) (dragController.dockTargetAt(p) as? DockTarget.Onto)?.index ?: -1 else -1
         }
@@ -619,7 +619,7 @@ private fun RowScope.DockFolderSlot(
                         return@awaitEachGesture
                     }
                     // Only a folder that shows no apps (all disabled or gone) can go to Remove.
-                    val removable = currentFolder.apps.isEmpty()
+                    val removable = currentFolder.children.isEmpty() && !currentFolder.containsShortcuts
                     onLift(token)
                     dragController.localGestureActive = true
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -661,7 +661,7 @@ private fun RowScope.DockFolderSlot(
         CompositionLocalProvider(LocalAppLabelLines provides 1) {
             FolderIcon(
                 name = folder.name,
-                apps = folder.apps,
+                children = folder.children,
                 showLabel = showLabels,
                 showName = showFolderNames,
                 badgeCount = folder.apps.sumOf { badges[it.badgeKey] ?: 0 },

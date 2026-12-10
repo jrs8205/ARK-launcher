@@ -101,6 +101,7 @@
     <string name="folder_delete">Klasörü sil</string>
     <string name="folder_delete_title">Klasör silinsin mi?</string>
     <string name="folder_delete_home_text">“%1$s” ana ekrandan kaldırılacak. Uygulamaları uygulama çekmecesinde kalır.</string>
+    <string name="folder_delete_home_shortcuts">Klasördeki kısayollar kaldırılacak.</string>
     <string name="folder_delete_confirm">Sil</string>
     <string name="home_options_widgets">Widget\'lar</string>
     <string name="home_options_settings">Ana ekran ayarları</string>

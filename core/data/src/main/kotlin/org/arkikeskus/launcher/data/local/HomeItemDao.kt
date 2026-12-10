@@ -95,6 +95,9 @@ interface HomeItemDao {
     /** The apps with a shortcut pinned on the home screen of ANY profile, followed as the rows change. */
     fun observeShortcutOwnersOfEveryProfile(): Flow<List<ShortcutOwner>>
 
+    suspend fun allShortcutRows(): List<HomeItemEntity>
+    suspend fun validShortcutRows(): List<HomeItemEntity>
+
     suspend fun getAllOfEveryProfile(): List<HomeItemEntity>
 
     /** The home profiles that have a row at all. */

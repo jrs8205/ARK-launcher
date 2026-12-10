@@ -71,9 +71,22 @@ class FolderCardTest {
     private val maps = AppItem("com.maps", "Main", user, 0L, "Maps")
     private val notes = AppItem("com.notes", "Main", user, 0L, "Notes")
     private var folderState by mutableStateOf(
-        PlacedFolder(id = 7, name = "Tools", apps = listOf(mail, maps, notes), page = 0, cellX = 0, cellY = 0),
+        PlacedFolder(id = 7, name = "Tools", children = listOf(mail, maps, notes).folderRows(), page = 0, cellX = 0, cellY = 0),
     )
     private val drag = HomeDragController()
+
+    private val page = PlacedShortcut(71, mail.packageName, "page", 0, "Web page", null, true, null, 0, 0, 0)
+    private val launchedPages = mutableListOf<Long>()
+    private val removedPages = mutableListOf<Long>()
+    private val editedPages = mutableListOf<Long>()
+    private val pageReorders = mutableListOf<Pair<Long, Long?>>()
+    private val pageDrops = mutableListOf<Long>()
+
+    private fun mixedFolder() {
+        val second = page.copy(rowId = 72, shortcutId = "other", label = "Other page")
+        folderState = folderState.copy(children = listOf(FolderChild.Shortcut(page)) + folderState.children +
+            FolderChild.Shortcut(second), containsShortcuts = true)
+    }
 
     private val launched = mutableListOf<AppItem>()
     private val renamed = mutableListOf<AppItem>()
@@ -114,12 +127,20 @@ class FolderCardTest {
                         onRename = {},
                         onAppClick = { launched += it },
                         onRenameApp = { renamed += it },
-                        onRemoveFromFolder = { removed += it },
+                        onShortcutClick = { launchedPages += it.rowId },
+                        onEditShortcut = { editedPages += it.rowId },
+                        onRemoveFromFolder = { if (it is FolderChild.App) removed += it.app else removedPages += it.rowId },
                         onPinShortcut = {},
-                        onReorder = { app, before -> reorders += app to before },
-                        onDropOnHome = { app, page, cellX, cellY -> homeDrops += app to Triple(page, cellX, cellY) },
-                        onDropOnDock = { app, _ -> dockDrops += app },
-                        onDropOnRemove = { removeDrops += it },
+                        onReorder = { child, before ->
+                            if (child is FolderChild.App) reorders += child.app to (before as? FolderChild.App)?.app
+                            else pageReorders += child.rowId to before?.rowId
+                        },
+                        onDropOnHome = { child, page, cellX, cellY ->
+                            if (child is FolderChild.App) homeDrops += child.app to Triple(page, cellX, cellY)
+                            else pageDrops += child.rowId
+                        },
+                        onDropOnDock = { app, _ -> dockDrops += (app as FolderChild.App).app },
+                        onDropOnRemove = { removeDrops += (it as FolderChild.App).app },
                         onDragOutEnd = { dragOutEnds++ },
                         onDismiss = { dismissed++ },
                         onDelete = { deleted++ },
@@ -221,6 +242,50 @@ class FolderCardTest {
         compose.onNodeWithContentDescription("Edit folder").assertDoesNotExist()
     }
 
+    @Test fun aShortcutHasItsOwnMenuAndKeepsItsRowThroughReorderAndDragOut() {
+        mixedFolder()
+        show()
+        compose.onNodeWithText("Web page").performClick()
+        compose.onNodeWithText("Other page").performClick()
+        assertThat(launchedPages).containsExactly(page.rowId, 72L).inOrder()
+        hold("Web page")
+        release("Web page")
+        compose.onNodeWithText("Edit").performClick()
+        assertThat(editedPages).containsExactly(page.rowId)
+        hold("Web page")
+        release("Web page")
+        compose.onNodeWithText("Remove from folder").performClick()
+        assertThat(removedPages).containsExactly(page.rowId)
+        val mapsCenter = rootCenter("Maps")
+        hold("Web page")
+        moveTo(mapsCenter)
+        release("Web page")
+        assertThat(pageReorders.single().first).isEqualTo(page.rowId)
+        homeBelowTheCard()
+        dragOut("Web page")
+        release("Web page")
+        assertThat(pageDrops).containsExactly(page.rowId)
+    }
+
+    @Test fun aLockedShortcutOpensButCannotLiftOrOfferChanges() {
+        mixedFolder()
+        show(locked = true)
+        hold("Web page")
+        release("Web page")
+        compose.onNodeWithText("Remove from folder").assertDoesNotExist()
+        assertThat(drag.isDragging).isFalse()
+        compose.onNodeWithText("Web page").performClick()
+        assertThat(launchedPages).containsExactly(page.rowId)
+    }
+
+    @Test fun theDeleteConfirmationNamesEvenAnUnresolvedShortcut() {
+        folderState = folderState.copy(containsShortcuts = true)
+        show()
+        compose.onNodeWithContentDescription("Edit folder").performClick()
+        compose.onNodeWithText("Delete folder").performClick()
+        compose.onNodeWithText("Its shortcuts are removed.", substring = true).assertIsDisplayed()
+    }
+
     @Test fun deletingTheFolderAsksFirstAndThenReports() {
         show()
         compose.onNodeWithContentDescription("Edit folder").performClick()
@@ -271,7 +336,7 @@ class FolderCardTest {
         show()
         val slot = rootCenter("Maps")
 
-        compose.runOnIdle { folderState = folderState.copy(apps = listOf(mail, notes)) }
+        compose.runOnIdle { folderState = folderState.copy(children = listOf(mail, notes).folderRows()) }
         compose.waitForIdle()
         assertThat(rootCenter("Notes")).isEqualTo(slot)
 
@@ -668,7 +733,7 @@ class FolderCardTest {
     /** A pull upwards from the second row would scroll the grid a row (the first row out of sight);
      *  with an icon lifted the grid holds still and the pull is the reorder. */
     @Test fun theGridDoesNotScrollWhileAnItemIsLifted() {
-        folderState = folderState.copy(apps = (1..24).map { AppItem("com.a$it", "Main", user, 0L, "a$it") })
+        folderState = folderState.copy(children = (1..24).map { AppItem("com.a$it", "Main", user, 0L, "a$it") }.folderRows())
         show()
         compose.onNodeWithText("a24").assertDoesNotExist()
         val a1 = rootCenter("a1")
@@ -691,7 +756,7 @@ class FolderCardTest {
      *  read the slot a row lower again. The grid keeps its position by index while the preview changes. */
     @Test fun aLiftedFirstVisibleIconDraggedDownDoesNotScrollTheGridUnderTheFinger() {
         val apps = (1..24).map { AppItem("com.a$it", "Main", user, 0L, "a$it") }
-        folderState = folderState.copy(apps = apps)
+        folderState = folderState.copy(children = apps.folderRows())
         show()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
         compose.waitForIdle()
@@ -720,7 +785,7 @@ class FolderCardTest {
     fun aReorderTargetsTheRowUnderTheFingerWhenRowsDifferInHeight() {
         val apps = (1..12).map { AppItem("com.a$it", "Main", user, 0L, "a$it") }.toMutableList()
         apps[0] = AppItem("com.a1", "Main", user, 0L, "An application name that wraps")
-        folderState = folderState.copy(apps = apps)
+        folderState = folderState.copy(children = apps.folderRows())
         show()
         val a10 = compose.onNodeWithText("a10").fetchSemanticsNode().boundsInRoot
         val nearTheTopOfA10 = Offset(a10.center.x, a10.top + a10.height * 0.1f)
@@ -741,12 +806,12 @@ class FolderCardTest {
         release("Notes")
         assertThat(reorders).containsExactly(notes to mail)
 
-        compose.runOnIdle { folderState = folderState.copy(apps = listOf(notes, mail, maps)) }
+        compose.runOnIdle { folderState = folderState.copy(children = listOf(notes, mail, maps).folderRows()) }
         compose.waitForIdle()
         assertThat(rootLeft("Notes")).isLessThan(rootLeft("Mail"))
         assertThat(rootLeft("Mail")).isLessThan(rootLeft("Maps"))
 
-        compose.runOnIdle { folderState = folderState.copy(apps = listOf(maps, notes, mail)) }
+        compose.runOnIdle { folderState = folderState.copy(children = listOf(maps, notes, mail).folderRows()) }
         compose.waitForIdle()
         assertThat(rootLeft("Maps")).isLessThan(rootLeft("Notes"))
         assertThat(rootLeft("Notes")).isLessThan(rootLeft("Mail"))

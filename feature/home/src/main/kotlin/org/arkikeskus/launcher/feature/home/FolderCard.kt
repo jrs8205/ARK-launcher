@@ -114,6 +114,8 @@ import org.arkikeskus.launcher.ui.DragSource
 import org.arkikeskus.launcher.ui.DismissWhenDragMoves
 import org.arkikeskus.launcher.ui.AddAppsDialog
 import org.arkikeskus.launcher.ui.FolderIconButton
+import org.arkikeskus.launcher.ui.IconMenuItem
+import org.arkikeskus.launcher.ui.IconMenuPopup
 import org.arkikeskus.launcher.ui.HomeDragController
 import org.arkikeskus.launcher.ui.awaitHoldRelease
 import org.arkikeskus.launcher.ui.dragPointer
@@ -181,14 +183,14 @@ internal fun FolderCard(
     onRename: (String) -> Unit,
     onAppClick: (AppItem) -> Unit,
     onRenameApp: (AppItem) -> Unit,
-    onRemoveFromFolder: (AppItem) -> Unit,
+    onRemoveFromFolder: (FolderChild) -> Unit,
     onPinShortcut: (AppShortcuts.Item) -> Unit,
     /** Release inside the grid at a new slot: [before] is the visible app that will follow, null = last. */
-    onReorder: (app: AppItem, before: AppItem?) -> Unit,
-    onDropOnHome: (app: AppItem, page: Int, cellX: Int, cellY: Int) -> Unit,
+    onReorder: (child: FolderChild, before: FolderChild?) -> Unit,
+    onDropOnHome: (child: FolderChild, page: Int, cellX: Int, cellY: Int) -> Unit,
     /** Released over the dock where it can land (see [HomeDragController.dockAccepts]). */
-    onDropOnDock: (AppItem, DockTarget) -> Unit,
-    onDropOnRemove: (AppItem) -> Unit,
+    onDropOnDock: (FolderChild, DockTarget) -> Unit,
+    onDropOnRemove: (FolderChild) -> Unit,
     /** The gesture that left the card has ended (whatever the drop was): the host closes the folder. */
     onDragOutEnd: () -> Unit,
     onDismiss: () -> Unit,
@@ -214,6 +216,8 @@ internal fun FolderCard(
      *  to open by) puts the card in the middle of the window. */
     anchorBounds: Rect? = null,
     centered: Boolean = false,
+    onShortcutClick: (PlacedShortcut) -> Unit = {},
+    onEditShortcut: (PlacedShortcut) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -222,7 +226,12 @@ internal fun FolderCard(
     val labelScale = LocalAppLabelScale.current
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
 
-    val currentOnAppClick by rememberUpdatedState(onAppClick)
+    val onChildClick by rememberUpdatedState<(FolderChild) -> Unit> { child ->
+        when (child) {
+            is FolderChild.App -> onAppClick(child.app)
+            is FolderChild.Shortcut -> onShortcutClick(child.shortcut)
+        }
+    }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnReorder by rememberUpdatedState(onReorder)
     val currentOnDropOnHome by rememberUpdatedState(onDropOnHome)
@@ -247,21 +256,22 @@ internal fun FolderCard(
     }
 
     // The long-pressed app and its icon's root bounds, for the menu's anchor.
-    var menu by remember { mutableStateOf<Pair<AppItem, Rect>?>(null) }
+    var menu by remember { mutableStateOf<Pair<FolderChild, Rect>?>(null) }
     // An icon's menu opens as the icon lifts; pulling the icon on closes it (issue #12).
     DismissWhenDragMoves(dragController) { menu = null }
     // Live reorder: the slot under the finger while a lifted icon moves inside the card, and the
     // order a release committed, kept (optimistically) until the folder's apps change — to that
     // order once the database caught up, or to whatever else they became.
     var targetIndex by remember { mutableStateOf<Int?>(null) }
-    var pendingOrder by remember { mutableStateOf<List<AppItem>?>(null) }
-    var pendingBaseline by remember { mutableStateOf<List<AppItem>?>(null) }
-    LaunchedEffect(folder.apps) {
-        if (pendingOrder != null && folder.apps != pendingBaseline) pendingOrder = null
+    var pendingOrder by remember { mutableStateOf<List<FolderChild>?>(null) }
+    var pendingBaseline by remember { mutableStateOf<List<FolderChild>?>(null) }
+    LaunchedEffect(folder.children) {
+        if (pendingOrder != null && folder.children != pendingBaseline) pendingOrder = null
     }
-    val shownBase = pendingOrder ?: folder.apps
+    val shownBase = pendingOrder ?: folder.children
     val currentShownBase by rememberUpdatedState(shownBase)
-    val dragged = dragController.draggedApp
+    var liftedId by remember { mutableStateOf<Long?>(null) }
+    val dragged = shownBase.find { it.rowId == liftedId }
     val reordering = dragController.moving && !dragController.leftSource &&
         dragController.source == DragSource.Folder && dragged != null
     val shown = targetIndex?.takeIf { reordering }?.let { reorderedFolderApps(shownBase, dragged!!, it) } ?: shownBase
@@ -338,6 +348,7 @@ internal fun FolderCard(
             } else {
                 nominalIconSize
             }
+            val currentIconSize by rememberUpdatedState(iconSize)
             // A row's own height in pixels: what the grid counts its whole rows in.
             val rowHeightPx = with(density) {
                 appRowHeightPx(
@@ -357,7 +368,7 @@ internal fun FolderCard(
                         ),
                     ) {
                         FolderIcon(
-                            name = folder.name, apps = folder.apps, showLabel = false, badgeCount = 0,
+                            name = folder.name, children = folder.children, showLabel = false, badgeCount = 0,
                             badgeShowCount = false, size = size, customIcon = icon,
                         )
                     }
@@ -425,7 +436,7 @@ internal fun FolderCard(
 
                 val gridState = rememberLazyGridState()
                 // A visible icon's root bounds, for the menu's anchor; null once it has scrolled out.
-                fun itemRootBounds(key: String): Rect? {
+                fun itemRootBounds(key: Long): Rect? {
                     val coords = gridCoords ?: return null
                     return gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.rootBounds(coords)
                 }
@@ -455,12 +466,12 @@ internal fun FolderCard(
                                 // are in these coordinates.
                                 val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.bounds.contains(down.position.round()) }
                                     ?: return@awaitEachGesture
-                                val app = currentShownBase.firstOrNull { it.key == hit.key } ?: return@awaitEachGesture
+                                val app = currentShownBase.firstOrNull { it.rowId == hit.key } ?: return@awaitEachGesture
                                 val itemRect = hit.rootBounds(coords)
                                 val outcome = awaitFolderPress(down, itemRect) { coords.localToRoot(it) }
                                 val holdPos = when (outcome) {
                                     IconPressOutcome.Tap -> {
-                                        currentOnAppClick(app)
+                                        onChildClick(app)
                                         currentOnDismiss()
                                         return@awaitEachGesture
                                     }
@@ -474,7 +485,7 @@ internal fun FolderCard(
                                 // them), and the release is no tap.
                                 if (locked) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menu = app to itemRect
+                                    if (app is FolderChild.App) menu = app to itemRect
                                     lockedHold = true
                                     try {
                                         awaitHoldRelease(down.id)
@@ -484,11 +495,17 @@ internal fun FolderCard(
                                     return@awaitEachGesture
                                 }
                                 val token = Any()
-                                if (!dragController.start(app, DragSource.Folder, coords.localToRoot(holdPos), token)) {
+                                val root = coords.localToRoot(holdPos)
+                                val started = when (app) {
+                                    is FolderChild.App -> dragController.start(app.app, DragSource.Folder, root, token)
+                                    is FolderChild.Shortcut -> dragController.startShortcut(app.rowId, DragSource.Folder, root, token, currentIconSize)
+                                }
+                                if (!started) {
                                     return@awaitEachGesture
                                 }
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 lifted = true
+                                liftedId = app.rowId
                                 // The menu opens now, under the still-held finger (issue #12); pulling
                                 // the icon on closes it (DismissWhenDragMoves below) and the drag goes on.
                                 menu = app to itemRect
@@ -544,8 +561,9 @@ internal fun FolderCard(
                                             val root = dragController.rootPosition
                                             when {
                                                 dragController.isOverRemove(root) -> currentOnDropOnRemove(app)
-                                                dragController.isOverDock(root) && dragController.dockAccepts(root) ->
-                                                    currentOnDropOnDock(app, dragController.dockTargetAt(root))
+                                                dragController.isOverDock(root) -> {
+                                                    if (dragController.dockAccepts(root)) currentOnDropOnDock(app, dragController.dockTargetAt(root))
+                                                }
                                                 dragController.isOverGrid(root) -> {
                                                     val (page, cx, cy) = dragController.cellAt(root)
                                                     currentOnDropOnHome(app, page, cx, cy)
@@ -556,11 +574,12 @@ internal fun FolderCard(
                                         else -> {
                                             val index = targetIndex
                                             val base = currentShownBase
-                                            val preview = if (index != null) reorderedFolderApps(base, app, index) else base
+                                            val moving = base.firstOrNull { it.rowId == app.rowId }
+                                            val preview = if (index != null && moving != null) reorderedFolderApps(base, moving, index) else base
                                             if (preview != base) {
                                                 pendingOrder = preview
-                                                pendingBaseline = currentFolder.apps
-                                                currentOnReorder(app, preview.getOrNull(preview.indexOf(app) + 1))
+                                                pendingBaseline = currentFolder.children
+                                                currentOnReorder(app, preview.getOrNull(preview.indexOfFirst { it.rowId == app.rowId } + 1))
                                             }
                                         }
                                     }
@@ -569,6 +588,7 @@ internal fun FolderCard(
                                     keepScrollPositionByIndex()
                                     dragController.stop(token)
                                     lifted = false
+                                    liftedId = null
                                     targetIndex = null
                                     if (dragOut) currentOnDragOutEnd()
                                 }
@@ -585,37 +605,36 @@ internal fun FolderCard(
                             // Whole rows give no sign of the rows under them: the thumb does.
                             .scrollThumb(gridState, columns, cardColors.content.copy(alpha = 0.35f)),
                     ) {
-                        items(items = shown, key = { it.key }) { app ->
-                            AppIcon(
-                                appItem = app,
-                                labelColor = style.labelColor?.let(::Color) ?: cardColors.content,
-                                iconSize = iconSize,
-                                showLabel = style.showLabels,
-                                maxLabelLines = 2,
-                                // Every slot reserves both label lines, as the home grid's do: the
-                                // rows stay one height (the one the grid counts its rows in) whether or
-                                // not a name wraps, and the icons line up across rows.
-                                reserveLabelLines = true,
-                                badgeCount = badges[app.badgeKey] ?: 0,
-                                badgeShowCount = badgeShowCount,
-                                badgeScale = badgeScale,
-                                modifier = Modifier
-                                    // The pointer gesture lives on the container; these keep the
-                                    // accessibility actions a clickable icon would have had.
-                                    .semantics(mergeDescendants = true) {
-                                        onClick { currentOnAppClick(app); currentOnDismiss(); true }
-                                        onLongClick { menu = app to (itemRootBounds(app.key) ?: Rect.Zero); true }
+                        items(items = shown, key = { it.rowId }) { app ->
+                            val tile = Modifier
+                                // The pointer gesture lives on the container; these keep the
+                                // accessibility actions a clickable icon would have had.
+                                .semantics(mergeDescendants = true) {
+                                    onClick { onChildClick(app); currentOnDismiss(); true }
+                                    if (!locked || app is FolderChild.App) onLongClick {
+                                        menu = app to (itemRootBounds(app.rowId) ?: Rect.Zero); true
                                     }
-                                    .animateItem()
-                                    // The moving icon's slot stays reserved and shows a faint copy —
-                                    // the hole the others slide around; the shell draws the real one.
-                                    .graphicsLayer {
-                                        alpha = if (dragController.moving && dragController.source == DragSource.Folder &&
-                                            dragController.draggedApp?.key == app.key
-                                        ) 0.3f else 1f
-                                    }
-                                    .padding(vertical = 10.dp * style.spacing, horizontal = 4.dp),
-                            )
+                                }
+                                .animateItem()
+                                // The moving icon's slot stays reserved and shows a faint copy —
+                                // the hole the others slide around; the shell draws the real one.
+                                .graphicsLayer {
+                                    alpha = if (dragController.moving && dragController.source == DragSource.Folder &&
+                                        liftedId == app.rowId
+                                    ) 0.3f else 1f
+                                }
+                                .padding(vertical = 10.dp * style.spacing, horizontal = 4.dp)
+                            val ink = style.labelColor?.let(::Color) ?: cardColors.content
+                            when (app) {
+                                is FolderChild.App -> AppIcon(
+                                    appItem = app.app, labelColor = ink, iconSize = iconSize, showLabel = style.showLabels,
+                                    maxLabelLines = 2, reserveLabelLines = true, badgeCount = badges[app.app.badgeKey] ?: 0,
+                                    badgeShowCount = badgeShowCount, badgeScale = badgeScale, modifier = tile,
+                                )
+                                is FolderChild.Shortcut -> Box(tile, contentAlignment = Alignment.Center) {
+                                    ShortcutIconContent(app.shortcut, style.showLabels, ink, iconSize, labelLines = 2)
+                                }
+                            }
                         }
                     }
                 }
@@ -686,7 +705,10 @@ internal fun FolderCard(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.folder_delete_title)) },
-            text = { Text(stringResource(R.string.folder_delete_home_text, folder.name)) },
+            text = {
+                val message = stringResource(R.string.folder_delete_home_text, folder.name)
+                Text(if (folder.containsShortcuts) "$message ${stringResource(R.string.folder_delete_home_shortcuts)}" else message)
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -701,11 +723,25 @@ internal fun FolderCard(
         )
     }
 
-    menu?.let { (app, bounds) ->
+    menu?.let { (child, bounds) ->
         // Anchored like the drawer's menu: below an icon in the upper half of the window, above one
         // lower down, at the icon's edge so the card clears it with a small gap.
         val preferAbove = bounds.center.y > windowHeightPx / 2
         val anchorY = (if (preferAbove) bounds.top else bounds.bottom).roundToInt()
+        if (child is FolderChild.Shortcut) {
+            if (!locked) IconMenuPopup(
+                anchor = IntOffset(bounds.center.x.roundToInt(), anchorY),
+                preferAbove = preferAbove,
+                items = listOf(
+                    IconMenuItem(LauncherIcons.Edit, stringResource(R.string.rename)) { onEditShortcut(child.shortcut) },
+                    IconMenuItem(LauncherIcons.Close, stringResource(R.string.folder_remove_app)) { onRemoveFromFolder(child) },
+                ),
+                blockTouches = dragController.isDragging,
+                onDismiss = { menu = null },
+            )
+            return@let
+        }
+        val app = (child as FolderChild.App).app
         AppActionPopup(
             app = app,
             anchor = IntOffset(bounds.center.x.roundToInt(), anchorY),
@@ -715,7 +751,7 @@ internal fun FolderCard(
                     AppActions.openAppInfo(context, app)
                 },
                 PopupAction(stringResource(R.string.rename), LauncherIcons.Edit) { onRenameApp(app) },
-                PopupAction(stringResource(R.string.folder_remove_app), LauncherIcons.Close) { onRemoveFromFolder(app) },
+                PopupAction(stringResource(R.string.folder_remove_app), LauncherIcons.Close) { onRemoveFromFolder(child) },
                 PopupAction(stringResource(R.string.uninstall), LauncherIcons.Delete, keptWhenLocked = true) {
                     AppActions.uninstall(context, app)
                 },
@@ -783,8 +819,8 @@ private class FolderCardColumnPolicy(private val minGridPx: Int) : MeasurePolicy
 }
 
 /** [apps] with [moving] taken out and put back at [toIndex] (clamped to the list). */
-internal fun reorderedFolderApps(apps: List<AppItem>, moving: AppItem, toIndex: Int): List<AppItem> {
-    val rest = apps.filter { it.key != moving.key }
+internal fun <T> reorderedFolderApps(apps: List<T>, moving: T, toIndex: Int): List<T> {
+    val rest = apps.filter { it != moving }
     if (rest.size == apps.size) return apps
     return rest.toMutableList().apply { add(toIndex.coerceIn(0, rest.size), moving) }
 }

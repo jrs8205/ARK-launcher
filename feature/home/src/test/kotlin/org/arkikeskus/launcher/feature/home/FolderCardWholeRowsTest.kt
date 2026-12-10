@@ -46,14 +46,14 @@ class FolderCardWholeRowsTest {
 
     private val user = Process.myUserHandle()
     private val apps = (1..30).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }
-    private val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
+    private val folder = PlacedFolder(id = 7, name = "Tools", children = apps.folderRows(), page = 0, cellX = 0, cellY = 0)
 
     private fun show(anchorBounds: Rect? = null, locked: Boolean = false, centered: Boolean = false, count: Int = apps.size) {
         compose.setContent {
             LauncherTheme {
                 Box(Modifier.fillMaxSize()) {
                     FolderCard(
-                        folder = folder.copy(apps = apps.take(count)),
+                        folder = folder.copy(children = apps.take(count).folderRows()),
                         centered = centered,
                         badges = emptyMap(),
                         badgeShowCount = false,

@@ -291,9 +291,10 @@ fun IconMenuPopup(
     onDismiss: () -> Unit,
     /** As in [AppActionPopup]: the opening surface's own palette, null = the theme root's. */
     palette: ExpressivePalette? = null,
+    blockTouches: Boolean = false,
 ) {
     AnchoredPopupMenu(
-        anchor = anchor, preferAbove = preferAbove, onDismiss = onDismiss, showCaret = false, palette = palette,
+        anchor = anchor, preferAbove = preferAbove, onDismiss = onDismiss, showCaret = false, palette = palette, blockTouches = blockTouches,
     ) {
         items.forEach { item ->
             PopupMenuRow(item.label, item.icon) {

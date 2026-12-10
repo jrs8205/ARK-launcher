@@ -44,7 +44,7 @@ class DockFolderTest {
     private val maps = AppItem("com.maps", "maps.Main", Process.myUserHandle(), 0L, "Maps")
     private val mail = AppItem("com.mail", "mail.Main", Process.myUserHandle(), 0L, "Mail")
     private val chat = AppItem("com.chat", "chat.Main", Process.myUserHandle(), 0L, "Chat")
-    private val tools = PlacedFolder(id = 7L, name = "Tools", apps = listOf(mail, chat), page = DOCK_PAGE, cellX = 1, cellY = 0)
+    private val tools = PlacedFolder(id = 7L, name = "Tools", children = listOf(mail, chat).folderRows(), page = DOCK_PAGE, cellX = 1, cellY = 0)
     private val entries = mutableStateOf<List<DockEntry>>(listOf(DockApp(1L, maps), DockFolder(tools)))
     private val opened = mutableListOf<PlacedFolder>()
     private val openedBounds = mutableListOf<Rect>()
@@ -54,6 +54,10 @@ class DockFolderTest {
     private var longPress = 0L
 
     private val homeDrops = mutableListOf<Pair<AppItem, DockTarget>>()
+    private val page = PlacedShortcut(19, "com.maps", "web", 0, "Web page", null, true, null, 0, 1, 0)
+    private val gridDrops = mutableListOf<Pair<Long, Long>>()
+    private val dockDrops = mutableListOf<Pair<Long, Int>>()
+    private val moves = mutableListOf<Long>()
     private var opens = 0
     private fun show(showLabels: Boolean = true, showFolderNames: Boolean = true,
         button: DockDrawerButton = DockDrawerButton.OFF,
@@ -63,13 +67,15 @@ class DockFolderTest {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 if (withWorkspace) {
                     Workspace(
-                        pageCount = 1, columns = 3, rows = 2, entries = listOf(PlacedApp(chat, 0, 0, 0)),
+                        pageCount = 1, columns = 3, rows = 2, entries = listOf(PlacedApp(chat, 0, 0, 0, 12), page, tools.copy(page = 0, cellX = 2, name = "Home folder")),
                         badges = emptyMap(), badgeShowCount = false, badgeScale = 1f, showLabels = true,
                         showPageIndicator = false, locked = false, homeSignals = kotlinx.coroutines.flow.emptyFlow(),
                         homePage = 0, dragController = drag,
                         widgetDragController = androidx.compose.runtime.remember { WidgetDragController(drag) },
                         onAddWidget = { _, _ -> }, onAppClick = {}, onAppMenu = { _, _, _ -> },
-                        onMove = { _, _, _, _ -> true }, onMoveFolder = { _, _, _, _ -> true },
+                        onMove = { _, _, _, _ -> true }, onMoveFolder = { row, _, _, _ -> moves += row; true },
+                        onDropOnTile = { row, target -> gridDrops += row to target; false },
+                        onShortcutToDock = { row, target -> dockDrops += row to target.index; false },
                         onDropOnDock = { app, target -> homeDrops += app to target },
                         onRemoveFromHome = {}, onOpenFolder = { _, _ -> }, onLaunchShortcut = {},
                         onRemoveShortcut = {}, onCreateFolder = { _, _ -> }, onAddToFolder = { _, _ -> },
@@ -140,6 +146,27 @@ class DockFolderTest {
         assertThat(drag.dockSlots).isEmpty()
         button.performClick()
         assertThat(opens).isEqualTo(2)
+    }
+
+    @Test fun browserPageDropsOnGridAndDockTilesButNotOnTheDrawerButton() {
+        show(button = DockDrawerButton.MIDDLE, withWorkspace = true)
+        val tile = compose.onNodeWithText("Web page")
+        fun drop(at: Offset) {
+            tile.performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(longPress + 50)
+            compose.waitForIdle()
+            val delta = at - drag.rootPosition
+            tile.performTouchInput { repeat(12) { moveBy(delta / 12f) }; up() }
+            compose.waitForIdle()
+        }
+        drop(compose.onNodeWithText("Chat").fetchSemanticsNode().boundsInRoot.center)
+        drop(compose.onNodeWithText("Home folder").fetchSemanticsNode().boundsInRoot.center)
+        drop(drag.dockSlots.first().center)
+        drop(drag.dockSlots.last().center)
+        drop(compose.onNodeWithText("Apps").fetchSemanticsNode().boundsInRoot.center)
+        assertThat(gridDrops).containsExactly(19L to 12L, 19L to 7L).inOrder()
+        assertThat(dockDrops).containsExactly(19L to 0, 19L to 1).inOrder()
+        assertThat(moves).isEmpty()
     }
 
     @Test fun aHomeAppDroppedAfterTheMiddleButtonReachesTheRealFolder() {

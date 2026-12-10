@@ -39,7 +39,7 @@ class FolderCardAnchorTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private val user = Process.myUserHandle()
     private val apps = (1..8).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }
-    private val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
+    private val folder = PlacedFolder(id = 7, name = "Tools", children = apps.folderRows(), page = 0, cellX = 0, cellY = 0)
     private val covers = SystemBarCovers()
 
     private fun show(anchorBounds: Rect?, folder: PlacedFolder = this.folder, centered: Boolean = false) {
@@ -138,7 +138,7 @@ class FolderCardAnchorTest {
     /** A full folder's card would be taller than the room on its icon's side: it takes that room and its apps
      *  scroll, so the card never lies over the icon it opened from (its caret would point at nothing). */
     @Test fun aFullFoldersCardStillClearsItsIcon() {
-        val full = folder.copy(apps = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") })
+        val full = folder.copy(children = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }.folderRows())
 
         show(lowerIcon.translate(0f, -200f), full) // the icon's top at 460 of 800
         assertThat(card().bottom).isAtMost(460f)
@@ -151,7 +151,7 @@ class FolderCardAnchorTest {
     }
 
     @Test fun aFullFoldersCardBelowItsIconStaysOnTheScreen() {
-        val full = folder.copy(apps = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") })
+        val full = folder.copy(children = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }.folderRows())
 
         show(upperIcon, full)
         assertThat(card().top).isAtLeast(upperIcon.bottom)

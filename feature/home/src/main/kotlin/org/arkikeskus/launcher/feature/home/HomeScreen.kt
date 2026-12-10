@@ -128,6 +128,7 @@ import androidx.compose.ui.unit.offset
 import org.arkikeskus.launcher.model.DockDrawerButton
 import org.arkikeskus.launcher.model.LauncherSettings
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Which system bars the launcher's window asks to [hide] and to [show] (WindowInsets.Type masks). */
 internal data class SystemBarsRequest(val hide: Int, val show: Int)
@@ -374,6 +375,8 @@ private fun HomeScreenOfProfile(
             }
         }
     }
+
+    fun dockTileId(target: DockTarget.Onto): Long? = uiState.dockEntries.getOrNull(target.index)?.rowId
 
     val widgetHost = LocalAppWidgetHost.current
     val widgetConfigLauncher = LocalWidgetConfigLauncher.current
@@ -761,7 +764,12 @@ private fun HomeScreenOfProfile(
                 // Issue #17 (opt-in): a swipe up from a home folder icon opens the folder's first app.
                 folderSwipeOpensFirstApp = settings.folderSwipeOpensFirstApp && !showOnboarding && openFolderId == null,
                 onFolderSwipeUp = { id ->
-                    uiState.entries.filterIsInstance<PlacedFolder>().firstOrNull { it.id == id }?.apps?.firstOrNull()?.let(launchApp)
+                    uiState.entries.filterIsInstance<PlacedFolder>().firstOrNull { it.id == id }?.children?.firstOrNull()?.let { child ->
+                        when (child) {
+                            is FolderChild.App -> launchApp(child.app)
+                            is FolderChild.Shortcut -> viewModel.launchShortcut(child.shortcut)
+                        }
+                    }
                 },
                 // "Swipe up opens" (Edit): a swipe up from a home or dock app icon opens the app chosen for it.
                 appSwipeUpTargets = if (!showOnboarding && openFolderId == null) uiState.swipeUpTargets else emptyMap(),
@@ -869,6 +877,10 @@ private fun HomeScreenOfProfile(
                 onLaunchShortcut = { viewModel.launchShortcut(it) },
                 onRemoveShortcut = { viewModel.removeShortcut(it, profile) },
                 onEditShortcut = { editingShortcut = it },
+                onDropOnTile = { row, target -> viewModel.dropOnTile(row, HomeItemEntity.HOME, target, HomeItemEntity.HOME, defaultFolderName, profile).await() },
+                onShortcutToDock = { row, target ->
+                    dockTileId(target)?.let { viewModel.dropOnTile(row, HomeItemEntity.HOME, it, HomeItemEntity.DOCK, defaultFolderName, profile).await() } ?: false
+                },
                 onRemoveFolder = { viewModel.removeFolder(it, profile) },
                 onCreateFolder = { target, dropped -> viewModel.createFolder(target, dropped, defaultFolderName, profile) },
                 onAddToFolder = { app, folderId -> viewModel.addToFolder(app, folderId, profile) },
@@ -945,7 +957,7 @@ private fun HomeScreenOfProfile(
                     dragController = dragController,
                     onAppClick = launchApp,
                     onReorder = { viewModel.reorderDock(it, profile) },
-                    onMoveToHome = { app, page, cellX, cellY -> viewModel.moveToHome(app, page, cellX, cellY, defaultFolderName, profile) },
+                    onMoveToHome = { app, page, cellX, cellY -> viewModel.moveToHome(app, page, cellX, cellY, defaultFolderName, dragController.shownShortcutAt(page, cellX, cellY), profile) },
                     onRemoveFromDock = { viewModel.removeFromDock(it, profile) },
                     onAppMenu = { app, anchor -> menuTarget = AppMenuTarget(app, anchor, DragSource.Dock, anchor.y > windowHeightPx / 2) },
                     onOpenFolder = { folder, bounds ->
@@ -1022,12 +1034,28 @@ private fun HomeScreenOfProfile(
                 style = settings.folderStyle(),
                 onAppClick = launchApp,
                 onRenameApp = { renameTarget = it },
-                onRemoveFromFolder = { viewModel.removeFromFolder(it, openFolder.id, profile) },
+                onShortcutClick = viewModel::launchShortcut,
+                onEditShortcut = { editingShortcut = it },
+                onRemoveFromFolder = { viewModel.removeFromFolder(it.rowId, openFolder.id, profile) },
                 onPinShortcut = { viewModel.pinShortcut(it, profile) },
-                onReorder = { app, before -> viewModel.reorderInFolder(openFolder.id, app, before, profile) },
-                onDropOnHome = { app, page, cx, cy -> viewModel.moveOutOfFolder(app, openFolder.id, page, cx, cy, defaultFolderName, profile) },
-                onDropOnDock = { app, target -> dropOnDock(app, target, DragSource.Folder) },
-                onDropOnRemove = { viewModel.removeFromFolderEntirely(it, openFolder.id, profile) },
+                onReorder = { app, before -> viewModel.reorderInFolder(openFolder.id, app.rowId, before?.rowId, profile) },
+                onDropOnHome = { child, page, cx, cy ->
+                    val tile = uiState.entries.find { it.page == page && it.cellX == cx && it.cellY == cy }?.folderDropTargetId
+                    if (tile != null) viewModel.dropOnTile(child.rowId, openFolder.id, tile, HomeItemEntity.HOME, defaultFolderName, profile)
+                    else viewModel.moveOutOfFolder(child.rowId, openFolder.id, page, cx, cy, defaultFolderName, profile)
+                },
+                onDropOnDock = { child, target ->
+                    if (target is DockTarget.Onto) dockTileId(target)?.let {
+                        viewModel.dropOnTile(child.rowId, openFolder.id, it, HomeItemEntity.DOCK, defaultFolderName, profile)
+                    }
+                    else if (child is FolderChild.App && target is DockTarget.Between) {
+                        viewModel.moveFolderAppToDock(child.rowId, openFolder.id, target.index, profile)
+                    }
+                },
+                onDropOnRemove = { child ->
+                    if (child is FolderChild.App) viewModel.removeFromFolderEntirely(child.rowId, openFolder.id, profile)
+                    else viewModel.removeFolderShortcut(child.rowId, openFolder.id, profile)
+                },
                 // Whatever the drop was, a drag that left the card closed the folder.
                 onDragOutEnd = { openFolderId = null },
                 onDelete = {
@@ -1050,6 +1078,26 @@ private fun HomeScreenOfProfile(
             )
         }
 
+        val liftedPageId = dragController.draggedShortcutId
+        if (liftedPageId != null && dragController.moving) {
+            val fromGrid = dragController.source == DragSource.Home
+            val page = if (fromGrid) {
+                uiState.entries.filterIsInstance<PlacedShortcut>().find { it.rowId == liftedPageId }
+            } else {
+                (openFolder?.children?.find { it.rowId == liftedPageId } as? FolderChild.Shortcut)?.shortcut
+            }
+            if (page != null) {
+                val size = dragController.shortcutIconSize
+                val width = if (fromGrid) with(LocalDensity.current) { (homeWidthPx / settings.homeColumns.coerceAtLeast(1)).toDp() } else size
+                Box(Modifier.offset {
+                    val at = dragController.rootPosition - homeOrigin
+                    IntOffset((at.x - width.toPx() / 2f).roundToInt(), (at.y - size.toPx() / 2f).roundToInt())
+                }.width(width), contentAlignment = Alignment.TopCenter) {
+                    WallpaperLabels(gridInk, auto) { ShortcutIconContent(page, fromGrid && settings.showHomeLabels, gridInk, size) }
+                }
+            }
+        }
+
         // Drop-to-remove zone: a "Poista" pill at the top during any removable home drag (an app, or a
         // pinned shortcut via [localDragging]); dropping an icon on it removes it from home. Turns red
         // while the dragged icon is over it. Publishes its bounds for the drag's hit-test.
@@ -1058,7 +1106,7 @@ private fun HomeScreenOfProfile(
         val overRemove by remember(dragController) {
             derivedStateOf { dragController.isOverRemove(dragController.rootPosition) }
         }
-        val removableIncoming = dragController.draggedApp != null &&
+        val removableIncoming = (dragController.draggedApp != null || dragController.draggedShortcutId != null) &&
             dragController.isIncomingFrom(DragSource.Home, DragSource.Dock, DragSource.Folder)
         if (removableIncoming || dragController.localDragging) {
             Surface(

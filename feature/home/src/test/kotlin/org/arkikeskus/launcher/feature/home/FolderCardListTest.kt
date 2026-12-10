@@ -45,7 +45,7 @@ class FolderCardListTest {
     private val calendar = app("Calendar")
     private val camera = app("Camera")
     private val notes = app("Notes")
-    private val folder = PlacedFolder(id = 7, name = "Tools", apps = listOf(mail, maps), page = 0, cellX = 0, cellY = 0)
+    private val folder = PlacedFolder(id = 7, name = "Tools", children = listOf(mail, maps).folderRows(), page = 0, cellX = 0, cellY = 0)
 
     private val added = mutableListOf<List<AppItem>>()
     private var sorts = 0

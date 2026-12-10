@@ -2,11 +2,15 @@ package org.arkikeskus.launcher.feature.home
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -14,8 +18,11 @@ import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import com.google.common.truth.Truth.assertThat
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.CustomIconImage
+import org.arkikeskus.launcher.model.FolderStyle
+import org.arkikeskus.launcher.ui.HomeDragController
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +85,29 @@ class ShortcutIconPickedTest {
         compose.waitUntil(5_000) { loaded.get() }
         compose.waitForIdle()
 
+        compose.onNodeWithContentDescription("GitHub").assertExists()
+    }
+
+    @Test fun theFolderCardLoadsThePickedPageIconBesideItsOwnLabel() {
+        val loaded = AtomicBoolean(false)
+        fetcherThatLoads(loaded)
+        val child = FolderChild.Shortcut(shortcut(picked))
+        compose.setContent {
+            FolderCard(
+                folder = PlacedFolder(7, "Bookmarks", listOf(child), 0, 0, 0),
+                badges = emptyMap(), badgeShowCount = false, badgeScale = 1f, locked = false,
+                dragController = HomeDragController(), onRename = {}, onAppClick = {},
+                onRenameApp = {}, onRemoveFromFolder = {}, onPinShortcut = {}, onReorder = { _, _ -> },
+                onDropOnHome = { _, _, _, _ -> }, onDropOnDock = { _, _ -> }, onDropOnRemove = {},
+                onDragOutEnd = {}, onDismiss = {},
+                style = FolderStyle(labelColor = android.graphics.Color.MAGENTA),
+            )
+        }
+        val text = compose.onNodeWithText("GitHub", useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertThat(layouts.single().layoutInput.style.color).isEqualTo(Color.Magenta)
+        compose.waitUntil(5_000) { loaded.get() }
         compose.onNodeWithContentDescription("GitHub").assertExists()
     }
 

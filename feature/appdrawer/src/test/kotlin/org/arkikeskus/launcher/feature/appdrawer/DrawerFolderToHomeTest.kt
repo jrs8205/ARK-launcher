@@ -1,8 +1,11 @@
 package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
+import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.os.Looper
 import android.os.Process
+import android.os.UserHandle
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -11,6 +14,7 @@ import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.HOME
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.CustomIcon
+import org.arkikeskus.launcher.ui.AppShortcuts
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +22,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLauncherApps
+
+@Implements(LauncherApps::class)
+class DrawerPinRequests : ShadowLauncherApps() {
+    companion object { var last: List<String>? = null }
+
+    @Implementation
+    override fun getShortcuts(query: LauncherApps.ShortcutQuery, user: UserHandle): List<ShortcutInfo> = emptyList()
+
+    @Implementation
+    override fun pinShortcuts(pkg: String, ids: List<String>, user: UserHandle) { last = ids.toList() }
+}
 
 /**
  * What the drawer's view model stores when one of its folders is dropped on the home screen: a copy of the
@@ -62,6 +80,17 @@ class DrawerFolderToHomeTest {
     private fun pause() {
         Thread.sleep(20)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Config(shadows = [DrawerPinRequests::class])
+    @Test fun pinFromTheDrawerIncludesPagesHeldByTheLayout() {
+        whileTheMainLooperTurns {
+            wiring.homeLayoutRepository.addShortcut(context.packageName, "held", 0, 4, 6)
+            DrawerPinRequests.last = null
+            val item = AppShortcuts.Item(context.packageName, "new", Process.myUserHandle(), 0, "New", "New", null)
+            viewModel.pinShortcut(item, 1).join()
+            assertThat(DrawerPinRequests.last).isEqualTo(listOf("held", "new"))
+        }
     }
 
     @Test fun aFolderOfTwoAppsBecomesAHomeFolderAtTheCell() {

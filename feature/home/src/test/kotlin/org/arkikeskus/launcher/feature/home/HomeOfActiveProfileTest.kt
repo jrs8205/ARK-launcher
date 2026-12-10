@@ -642,6 +642,34 @@ class HomeOfActiveProfileTest {
         }
     }
 
+    @Config(qualifiers = "en-w400dp-h720dp")
+    @Test fun theFolderSwipeStartsItsFirstShortcutWithThePublishersDisabledReason() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        val vm = whileTheMainLooperTurns { wiring.homeViewModel() }
+        val glow = ChargeGlowViewModel(BatteryMonitor(context))
+        val present = mutableStateOf(true)
+        val shortcut = PlacedShortcut(91, "browser", "page", 0, "Web", null, false, "Page is unavailable", 0, 0, 0)
+        val folder = PlacedFolder(21, "Bookmarks", listOf(FolderChild.Shortcut(shortcut)), 0, 1, 2)
+        try {
+            compose.setContent {
+                if (present.value) HomeScreen(loaded(1).copy(entries = listOf(folder),
+                    settings = LauncherSettings(folderSwipeOpensFirstApp = true, defaultReminderDismissed = true)),
+                    onOpenDrawer = {}, onOpenSettings = {}, onManageProfiles = {}, viewModel = vm, chargeGlow = glow)
+            }
+            compose.onNodeWithText("Bookmarks").performTouchInput {
+                swipe(start = center, end = center - Offset(0f, 90f), durationMillis = 100)
+            }
+            compose.waitForIdle()
+            assertThat(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()).isEqualTo("Page is unavailable")
+        } finally {
+            present.value = false
+            compose.waitForIdle()
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun gridDockAndFolderLabelsFollowTheWallpaperAndSwitchWithTheirProfile() {
         val context: Application = RuntimeEnvironment.getApplication()

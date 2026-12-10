@@ -578,9 +578,9 @@ class AppDrawerViewModel @Inject constructor(
      *  the icon was dropped: its grid is read and the row stored while it stays on ([onHomeOf]), or nothing is
      *  placed. Read first and stored in a step that read the profile again, a switch between the two put the
      *  icon in another profile, at a cell counted for the first one's grid. */
-    fun addToHomeAt(appItem: AppItem, page: Int, cellX: Int, cellY: Int, folderName: String, profile: Long) = viewModelScope.launch {
+    fun addToHomeAt(appItem: AppItem, page: Int, cellX: Int, cellY: Int, folderName: String, profile: Long, shownShortcutId: Long? = null) = viewModelScope.launch {
         val result = onHomeOf(profile) { s ->
-            homeLayoutRepository.placeAt(appItem, page, cellX, cellY, s.homeColumns, s.homeRows, folderName)
+            homeLayoutRepository.placeAt(appItem, page, cellX, cellY, s.homeColumns, s.homeRows, folderName, shownShortcutId)
         }
         if (result == PlaceResult.HomeFull) {
             notify(HomeNotice.HomeFull)
@@ -598,12 +598,12 @@ class AppDrawerViewModel @Inject constructor(
      * the grid, the rows and the copy's icon (filed under its new row, among that profile's own values) are
      * one profile's.
      */
-    fun addFolderToHomeAt(folder: DrawerFolderUi, page: Int, cellX: Int, cellY: Int, profile: Long) = viewModelScope.launch {
+    fun addFolderToHomeAt(folder: DrawerFolderUi, page: Int, cellX: Int, cellY: Int, profile: Long, shownShortcutId: Long? = null) = viewModelScope.launch {
         val apps = folder.apps
         if (apps.isEmpty()) return@launch
         onHomeOf(profile) { s ->
             if (apps.size == 1) {
-                val result = homeLayoutRepository.placeAt(apps.single(), page, cellX, cellY, s.homeColumns, s.homeRows, folder.name)
+                val result = homeLayoutRepository.placeAt(apps.single(), page, cellX, cellY, s.homeColumns, s.homeRows, folder.name, shownShortcutId)
                 if (result == PlaceResult.HomeFull) notify(HomeNotice.HomeFull)
                 return@onHomeOf
             }
@@ -636,7 +636,8 @@ class AppDrawerViewModel @Inject constructor(
         // The profile's hold first, then the pin lock: the order every holder of both keeps.
         onHomeOf(profile) { s ->
             ShortcutPinLock.withLock {
-                if (!org.arkikeskus.launcher.ui.AppShortcuts.pin(context, item)) return@withLock
+                val held = homeLayoutRepository.homeShortcutIds(item.packageName, item.userSerial)
+                if (!org.arkikeskus.launcher.ui.AppShortcuts.pin(context, item, held)) return@withLock
                 if (!homeLayoutRepository.addShortcut(item.packageName, item.id, item.userSerial, s.homeColumns, s.homeRows)) {
                     val remaining = homeLayoutRepository.homeShortcutIds(item.packageName, item.userSerial)
                     org.arkikeskus.launcher.ui.AppShortcuts.setPinned(context, item.packageName, item.userSerial, remaining)

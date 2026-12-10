@@ -4,12 +4,15 @@ import android.app.Application
 import android.os.Looper
 import android.os.Process
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.DOCK
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.HOME
@@ -46,6 +49,49 @@ class HomeViewModelFolderMovesTest {
     }
 
     private suspend fun ProductionWiring.homeRow(app: AppItem) = dao.getByKey(HOME, app.packageName, app.className, app.userSerial)
+
+    @Test fun aQueuedRowDropOnHomeFinishesAfterCancellation() = checkQueuedDrop(toDock = false)
+
+    @Test fun aQueuedRowDropOnDockFinishesAfterCancellation() = checkQueuedDrop(toDock = true)
+
+    private fun checkQueuedDrop(toDock: Boolean) = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        val vm = wiring.homeViewModel()
+        try {
+            val name = if (toDock) "Dock" else "Home"
+            val f = wiring.dao.insert(HomeItemEntity(folderName = name, page = 0, cellX = 3, cellY = 2))
+            val row = wiring.dao.insert(HomeItemEntity(containerId = f, packageName = name, className = "Main", page = 0, cellX = 0, cellY = 0))
+            whileTheMainLooperTurns {
+                lateinit var drop: Job
+                wiring.homeLayoutRepository.whileProfileStays {
+                    withContext(Dispatchers.Main.immediate) {
+                        drop = if (toDock) vm.moveFolderAppToDock(row, f, 0, 1)
+                            else vm.moveOutOfFolder(row, f, 0, 2, 1, name, 1)
+                        drop.cancel()
+                    }
+                }
+                drop.join()
+            }
+            assertThat(wiring.dao.getById(row)?.containerId).isEqualTo(if (toDock) DOCK else HOME)
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
+    @Test fun takingAVanishedRowOutOfAFolderDoesNotReportFull() = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        val vm = wiring.homeViewModel()
+        try {
+            val notices = collectNotices(vm)
+            val operation = vm.removeFromFolder(987654, 99, 1)
+            awaitUntil("the stale menu action") { operation.isCompleted }
+            assertThat(notices).isEmpty()
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
 
     @Test fun movingOutOfAFolderOntoAFullHomeTellsTheScreenAndKeepsTheApp() = runTest {
         val wiring = ProductionWiring(context, this)

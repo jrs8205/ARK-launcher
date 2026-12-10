@@ -198,9 +198,9 @@ class HomePageBoundTest {
 
     @Test
     fun placeAt_fallsBackOnlyToShownPages() = runTest {
-        // A shortcut under the drop (an app there would fold into a folder) sends the icon looking for a free cell.
+        // A widget under the drop sends the icon looking for a free cell on a shown page.
         fillPages(MAX_PAGES, skip = setOf(0))
-        dao.insert(HomeItemEntity(packageName = "com.chat", className = "Main", shortcutId = "compose", page = 0, cellX = 0, cellY = 0))
+        dao.insert(HomeItemEntity(appWidgetId = 19, widgetProvider = "com.chat/Widget", page = 0, cellX = 0, cellY = 0))
 
         assertThat(repo.placeAt(app("a"), 0, 0, 0, columns = 1, rows = 1, folderName = "Folder")).isEqualTo(PlaceResult.HomeFull)
 

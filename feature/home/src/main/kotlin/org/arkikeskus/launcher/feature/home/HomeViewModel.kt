@@ -104,25 +104,53 @@ sealed interface HomeEntry {
     val cellY: Int
 }
 
-/** An app shortcut placed at a free cell on a home page. */
+/** A visible icon a folder drop can address by row. */
+internal val HomeEntry.folderDropTargetId: Long?
+    get() = when (this) {
+        is PlacedApp -> rowId
+        is PlacedShortcut -> rowId
+        is PlacedFolder -> id
+        else -> null
+    }
+
+/** An app placed at a free cell on a home page. */
 data class PlacedApp(
     val app: AppItem,
     override val page: Int,
     override val cellX: Int,
     override val cellY: Int,
+    val rowId: Long = 0,
 ) : HomeEntry
 
-/** A folder placed at a free cell, holding [apps] (resolved, in order). */
+/** A folder with its resolved children in stored order, on the grid or in the dock. */
 data class PlacedFolder(
     val id: Long,
     val name: String,
-    val apps: List<AppItem>,
+    val children: List<FolderChild>,
     override val page: Int,
     override val cellX: Int,
     override val cellY: Int,
     /** The icon the user picked for the folder, shown in place of its preview; null = the preview. */
     val icon: CustomIcon? = null,
-) : HomeEntry
+    /** Includes temporarily unresolved children, for the deletion confirmation. */
+    val containsShortcuts: Boolean = children.any { it is FolderChild.Shortcut },
+) : HomeEntry {
+    val apps: List<AppItem> = children.filterIsInstance<FolderChild.App>().map { it.app }
+}
+
+sealed interface FolderChild {
+    val rowId: Long
+    val label: String
+
+    data class App(override val rowId: Long, val app: AppItem) : FolderChild {
+        override val label get() = app.label
+    }
+
+    data class Shortcut(val shortcut: PlacedShortcut) : FolderChild {
+        override val rowId get() = shortcut.rowId
+        override val label get() = shortcut.label
+    }
+}
 
 /** A pinned deep shortcut placed at a free cell ([rowId] is the home_items row, used to move/remove).
  *  [enabled] is false while the app has it disabled ([disabledMessage] is the app's reason, if any).
@@ -346,7 +374,7 @@ class HomeViewModel @Inject constructor(
             appRepository.shortcutChanges.collect { owners ->
                 val onHome = shortcutCache.shortcutsChanged(owners, pinnedShortcutOwners.value)
                 if (onHome.isEmpty()) return@collect
-                ShortcutPinLock.withLock {
+                withPinCleanup {
                     onHome.forEach { homeLayoutRepository.removeMissingShortcuts(it.first, it.second) }
                 }
             }
@@ -364,14 +392,17 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             appRepository.packageRemovals.collect { removed ->
                 removed.forEach { (pkg, serial) ->
-                    val stillGone = withContext(Dispatchers.IO) { !appRepository.isAppInstalled(pkg, serial) }
-                    if (stillGone) homeLayoutRepository.removeAppRowsForPackage(pkg, serial)
+                    withContext(Dispatchers.IO) {
+                        ShortcutPinLock.withLockIf({ !appRepository.isAppInstalled(pkg, serial) }) {
+                            commitPinRemoval { homeLayoutRepository.removeAppRowsForPackage(pkg, serial) }
+                        }
+                    }
                 }
             }
         }
         viewModelScope.launch {
             appRepository.apps.first { it.isNotEmpty() } // let the app providers settle on a cold start
-            homeLayoutRepository.removeStaleAppRows(appRepository::isAppInstalled)
+            withPinCleanup { homeLayoutRepository.removeStaleAppRows(appRepository::isAppInstalled) }
             appRepository.followRenamedActivitiesInSettings()
         }
     }
@@ -514,33 +545,13 @@ class HomeViewModel @Inject constructor(
         val childrenByFolder = homeItems
             .filter { it.containerId != HomeItemEntity.HOME && it.containerId != HomeItemEntity.DOCK }
             .groupBy { it.containerId }
-        // distinctBy: a duplicate child row (old data from before the merge fix, or an edited
-        // backup) must never reach the folder grid's app-key lazy keys.
-        fun folderApps(folderId: Long) = childrenByFolder[folderId].orEmpty().mapNotNull { byKey[it.key] }.distinctBy { it.key }
-        // The dock: its rows in slot order, an app that no longer resolves skipped, cut to the columns.
-        val dockEntries = homeItems
-            .filter { it.containerId == HomeItemEntity.DOCK }
-            .sortedWith(compareBy({ it.page }, { it.cellY }, { it.cellX }))
-            .mapNotNull { row ->
-                when {
-                    row.isFolder -> DockFolder(
-                        PlacedFolder(
-                            row.id, row.folderName.orEmpty(), folderApps(row.id), DOCK_PAGE, row.cellX, 0,
-                            icon = folderIcons[FolderIconKey.home(row.id)],
-                        ),
-                    )
-                    row.isApp -> byKey[row.key]?.let { DockApp(row.id, it) }
-                    else -> null
-                }
-            }
-            .take(settings.dockColumns)
         // Resolve any not-yet-cached pinned shortcuts (label, icon, state) off the main thread. The icon is
         // drawn in the picked icon shape, which is part of the cache's key: a new shape resolves them anew. This
         // pass shows what it resolved even when a racing change kept it out of the cache — the retry
         // pass that the cache requested then replaces it.
         val resolvedShortcuts = HashMap<PinnedShortcutCache.Key, AppShortcuts.Resolved>()
         for (row in homeItems) {
-            if (row.containerId == HomeItemEntity.HOME && row.isShortcut) {
+            if (row.containerId != HomeItemEntity.DOCK && row.isShortcut) {
                 val key = PinnedShortcutCache.Key(row.packageName, row.shortcutId!!, row.userSerial, settings.iconShape)
                 val resolved = shortcutCache[key] ?: run {
                     val epoch = shortcutCache.epoch(row.packageName)
@@ -551,6 +562,38 @@ class HomeViewModel @Inject constructor(
                 if (resolved != null) resolvedShortcuts[key] = resolved
             }
         }
+        fun shortcut(row: HomeItemEntity): PlacedShortcut? {
+            val id = row.shortcutId ?: return null
+            val resolved = resolvedShortcuts[PinnedShortcutCache.Key(row.packageName, id, row.userSerial, settings.iconShape)] ?: return null
+            return PlacedShortcut(row.id, row.packageName, id, row.userSerial, resolved.label, resolved.icon,
+                resolved.enabled, resolved.disabledMessage, row.page, row.cellX, row.cellY,
+                shortcutIcons[ShortcutIconKey.of(row.packageName, id, row.userSerial)])
+        }
+        fun folder(row: HomeItemEntity, page: Int): PlacedFolder {
+            val members = childrenByFolder[row.id].orEmpty()
+            val appKeys = HashSet<String>()
+            val children = members.mapNotNull { child ->
+                when {
+                    child.isShortcut -> shortcut(child)?.let(FolderChild::Shortcut)
+                    child.isApp && appKeys.add(child.key) -> byKey[child.key]?.let { FolderChild.App(child.id, it) }
+                    else -> null
+                }
+            }
+            return PlacedFolder(row.id, row.folderName.orEmpty(), children, page, row.cellX, row.cellY,
+                folderIcons[FolderIconKey.home(row.id)], members.any { it.isShortcut })
+        }
+        // The dock: its rows in slot order, an app that no longer resolves skipped, cut to the columns.
+        val dockEntries = homeItems
+            .filter { it.containerId == HomeItemEntity.DOCK }
+            .sortedWith(compareBy({ it.page }, { it.cellY }, { it.cellX }))
+            .mapNotNull { row ->
+                when {
+                    row.isFolder -> DockFolder(folder(row, DOCK_PAGE))
+                    row.isApp -> byKey[row.key]?.let { DockApp(row.id, it) }
+                    else -> null
+                }
+            }
+            .take(settings.dockColumns)
         val entries = homeItems
             .filter { it.containerId == HomeItemEntity.HOME }
             .mapNotNull { row ->
@@ -561,28 +604,8 @@ class HomeViewModel @Inject constructor(
                         page = row.page, cellX = row.cellX, cellY = row.cellY,
                         spanX = row.spanX, spanY = row.spanY,
                     )
-                    row.isFolder -> PlacedFolder(
-                        row.id, row.folderName.orEmpty(), folderApps(row.id), row.page, row.cellX, row.cellY,
-                        icon = folderIcons[FolderIconKey.home(row.id)],
-                    )
-                    row.isShortcut -> {
-                        resolvedShortcuts[PinnedShortcutCache.Key(row.packageName, row.shortcutId!!, row.userSerial, settings.iconShape)]?.let { r ->
-                            PlacedShortcut(
-                                rowId = row.id,
-                                packageName = row.packageName,
-                                shortcutId = row.shortcutId!!,
-                                userSerial = row.userSerial,
-                                label = r.label,
-                                icon = r.icon,
-                                enabled = r.enabled,
-                                disabledMessage = r.disabledMessage,
-                                page = row.page,
-                                cellX = row.cellX,
-                                cellY = row.cellY,
-                                customIcon = shortcutIcons[ShortcutIconKey.of(row.packageName, row.shortcutId!!, row.userSerial)],
-                            )
-                        }
-                    }
+                    row.isFolder -> folder(row, row.page)
+                    row.isShortcut -> shortcut(row)
                     row.isWidget -> {
                         ComponentName.unflattenFromString(row.widgetProvider.orEmpty())?.let { provider ->
                             PlacedWidget(
@@ -609,7 +632,7 @@ class HomeViewModel @Inject constructor(
                                 )
                             }
                         } else {
-                            byKey[row.key]?.let { PlacedApp(it, row.page, row.cellX, row.cellY) }
+                            byKey[row.key]?.let { PlacedApp(it, row.page, row.cellX, row.cellY, row.id) }
                         }
                     }
                 }
@@ -704,35 +727,44 @@ class HomeViewModel @Inject constructor(
             if (state.homeProfileId != profile) return@onLayoutOf
             val folder = state.entries.filterIsInstance<PlacedFolder>().firstOrNull { it.id == folderId }
                 ?: state.dockEntries.filterIsInstance<DockFolder>().firstOrNull { it.rowId == folderId }?.folder
-            if (folder != null && folder.apps.isEmpty()) homeLayoutRepository.removeFolder(folderId)
+            if (folder != null && folder.children.isEmpty() && !folder.containsShortcuts) {
+                homeLayoutRepository.removeFolder(folderId, keepShortcutChildren = true)
+            }
         }
     }
 
-    /** The folder card's "Delete folder" (issue #20), confirmed there: the folder goes with every app
-     *  in it, which stay in the drawer. [removeFolder] above is the drag path's, for an empty folder only. */
+    /** The folder card's confirmed deletion removes its rows and reconciles the affected shortcuts. */
     fun deleteFolder(folderId: Long, profile: Long) =
-        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.removeFolder(folderId) } }
+        viewModelScope.launch { onLayoutOf(profile) { withPinCleanup { homeLayoutRepository.removeFolder(folderId) } } }
 
-    /** Removes a pinned shortcut from home and re-pins the remaining set for its package in the system;
-     *  the icon picked for it goes with its last copy ([shortcutIconStaysAfterRemoval]) inside the same
-     *  pin-lock section as the row: a restore queued behind this re-files the row and its icon together,
-     *  and never loses the icon to a clearing that ran late on a stale result. */
-    fun removeShortcut(rowId: Long, profile: Long) = viewModelScope.launch {
-        // The profile's hold first, then the pin lock: the order every holder of both keeps.
-        onLayoutOf(profile) {
-            ShortcutPinLock.withLock {
-                val removed = homeLayoutRepository.removeShortcut(rowId) ?: return@withLock
-                AppShortcuts.setPinned(context, removed.packageName, removed.userSerial, removed.shortcutIds)
-                if (!shortcutIconStaysAfterRemoval(removed.removedShortcutId, removed)) {
-                    try {
-                        customIcons.setShortcutIcon(ShortcutIconKey.of(removed.packageName, removed.removedShortcutId, removed.userSerial), null)
-                    } catch (failure: IOException) {
-                        // The row and its system pin were already removed.
-                        Log.w("HomeViewModel", "Could not clear the removed shortcut's icon", failure)
-                    }
+    /** The row, the system's replacement pin set and the picked icon change under one lock:
+     * a pin or restore that runs next must see all three, even if the screen closes. */
+    private suspend fun <T> withPinCleanup(change: suspend () -> T): T = withContext(Dispatchers.IO) {
+        ShortcutPinLock.withLock { commitPinRemoval(change) }
+    }
+
+    private suspend fun <T> commitPinRemoval(change: suspend () -> T): T = withContext(NonCancellable) {
+        val (result, lost) = homeLayoutRepository.trackPinRemoval(change)
+        lost.groupBy { it.packageName to it.userSerial }.forEach { (owner, removed) ->
+            AppShortcuts.setPinned(context, owner.first, owner.second, removed.first().shortcutIds)
+            for (pin in removed) {
+                if (shortcutIconStaysAfterRemoval(pin.removedShortcutId, pin)) continue
+                try {
+                    customIcons.setShortcutIcon(ShortcutIconKey.of(owner.first, pin.removedShortcutId, owner.second), null)
+                } catch (failure: IOException) {
+                    Log.w("HomeViewModel", "Could not clear the removed shortcut's icon", failure)
                 }
             }
         }
+        result
+    }
+
+    fun removeShortcut(rowId: Long, profile: Long) = viewModelScope.launch {
+        onLayoutOf(profile) { withPinCleanup { homeLayoutRepository.removeShortcut(rowId, HomeItemEntity.HOME) } }
+    }
+
+    fun removeFolderShortcut(rowId: Long, folderId: Long, profile: Long) = viewModelScope.launch {
+        onLayoutOf(profile) { withPinCleanup { homeLayoutRepository.removeShortcut(rowId, folderId) } }
     }
 
     /** The icon picked for a pinned shortcut (null = the icon the app pinned it with); issue #23. */
@@ -748,7 +780,8 @@ class HomeViewModel @Inject constructor(
         // The profile's hold first, then the pin lock: the order every holder of both keeps.
         onHomeOf(profile) { s ->
             ShortcutPinLock.withLock {
-                if (!AppShortcuts.pin(context, item)) return@withLock
+                val held = homeLayoutRepository.homeShortcutIds(item.packageName, item.userSerial)
+                if (!AppShortcuts.pin(context, item, held)) return@withLock
                 if (!homeLayoutRepository.addShortcut(item.packageName, item.id, item.userSerial, s.homeColumns, s.homeRows)) {
                     val remaining = homeLayoutRepository.homeShortcutIds(item.packageName, item.userSerial)
                     AppShortcuts.setPinned(context, item.packageName, item.userSerial, remaining)
@@ -786,7 +819,10 @@ class HomeViewModel @Inject constructor(
                 .map { it.page }.toSet()
         },
         insertRows = homeLayoutRepository::insertPage,
-        removeRows = homeLayoutRepository::removeEmptyPage,
+        removeRows = { page, purge ->
+            if (purge) withPinCleanup { homeLayoutRepository.removeEmptyPage(page, true) }
+            else homeLayoutRepository.removeEmptyPage(page)
+        },
         save = settingsRepository::setHomePages,
         inProfile = { shown, work -> homeLayoutRepository.whileProfileIsOn(shown, onReadFailure = { PAGE_FAILED }, work = work) },
     )
@@ -952,15 +988,18 @@ class HomeViewModel @Inject constructor(
             homeLayoutRepository.setWidgetBounds(rowId, page, cellX, cellY, spanX, spanY, s.homeColumns, s.homeRows)
         } ?: false
 
+    fun moveToHome(appItem: AppItem, page: Int, cellX: Int, cellY: Int, folderName: String, profile: Long) =
+        moveToHome(appItem, page, cellX, cellY, folderName, null, profile)
+
     /** Cross-surface: an icon dragged from the dock onto a home cell — place it (an app there makes
      *  a folder named [folderName], a folder there takes it in) and leave the dock. One transaction;
      *  NonCancellable so a ViewModel clear mid-way can't strand the item on both surfaces. Both surfaces
      *  are the home profile [profile]'s, from the grid's reading to the last row written: with a switch in
      *  between, the icon of the same app left the OTHER profile's dock for its home screen. */
-    fun moveToHome(appItem: AppItem, page: Int, cellX: Int, cellY: Int, folderName: String, profile: Long) = viewModelScope.launch {
+    fun moveToHome(appItem: AppItem, page: Int, cellX: Int, cellY: Int, folderName: String, shownShortcutId: Long?, profile: Long) = viewModelScope.launch {
         withContext(NonCancellable) {
             val result = onHomeOf(profile) { s ->
-                homeLayoutRepository.moveDockAppToHome(appItem, page, cellX, cellY, s.homeColumns, s.homeRows, folderName)
+                homeLayoutRepository.moveDockAppToHome(appItem, page, cellX, cellY, s.homeColumns, s.homeRows, folderName, shownShortcutId)
             }
             // Placed, blocked (the icon snaps back to the dock) and not asked of this profile need no word.
             if (result == PlaceResult.HomeFull) notify(HomeNotice.HomeFull)
@@ -999,14 +1038,41 @@ class HomeViewModel @Inject constructor(
         onLayoutOf(profile) { homeLayoutRepository.addAppsToFolder(folderId, apps) }
     }
 
-    /** The editor's "Sort A-Z" (discussion #16): the folder's apps in the order of their names, capitals
+    /** The editor's "Sort A-Z" (discussion #16): the folder's children in the order of their names, capitals
      *  aside, as the app drawer lists apps. Done once: an app added later goes to the end again. */
     fun sortFolderByName(folderId: Long, profile: Long) = viewModelScope.launch {
+        if (!homeLayoutRepository.isProfileOn(profile)) return@launch
+        val state = uiState.first { it.loaded }
         onLayoutOf(profile) {
-            val byName = appRepository.apps.first().sortedBy { it.label.lowercase() }.map { it.key }
-            homeLayoutRepository.sortFolder(folderId, byName)
+            if (state.homeProfileId != profile) return@onLayoutOf
+            val folder = state.entries.filterIsInstance<PlacedFolder>().find { it.id == folderId }
+                ?: state.dockEntries.filterIsInstance<DockFolder>().find { it.rowId == folderId }?.folder
+                ?: return@onLayoutOf
+            homeLayoutRepository.sortFolderRows(folderId, folder.children.sortedBy { it.label.lowercase() }.map { it.rowId })
         }
     }
+
+    fun dropOnTile(rowId: Long, from: Long, targetId: Long, container: Long, name: String, profile: Long) =
+        viewModelScope.async { onLayoutOf(profile) { homeLayoutRepository.dropOnTile(rowId, from, targetId, container, name) } ?: false }
+
+    fun removeFromFolder(rowId: Long, folderId: Long, profile: Long) = viewModelScope.launch {
+        val result = onHomeOf(profile) { s -> homeLayoutRepository.takeFromFolder(rowId, folderId, s.homeColumns, s.homeRows) }
+        if (result == PlaceResult.HomeFull) notify(HomeNotice.HomeFull)
+    }
+
+    fun reorderInFolder(folderId: Long, rowId: Long, beforeId: Long?, profile: Long) = viewModelScope.launch {
+        onLayoutOf(profile) { homeLayoutRepository.moveWithinFolder(folderId, rowId, beforeId) }
+    }
+
+    fun moveOutOfFolder(rowId: Long, folderId: Long, page: Int, x: Int, y: Int, name: String, profile: Long) =
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val result = onHomeOf(profile) { s ->
+                    homeLayoutRepository.moveOutOfFolderTo(rowId, folderId, page, x, y, s.homeColumns, s.homeRows, name, allowTileDrop = false)
+                }
+                if (result == PlaceResult.HomeFull) notify(HomeNotice.HomeFull)
+            }
+        }
 
     /** A drag inside the open folder ended at a new slot: [appItem] goes just before [before]
      *  (null = last). */
@@ -1037,7 +1103,17 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** An app dragged out of its open folder onto the remove pill: it leaves the home screen entirely. */
+    fun moveFolderAppToDock(rowId: Long, folderId: Long, index: Int, profile: Long) = viewModelScope.launch {
+        withContext(NonCancellable) {
+            onLayoutOf(profile) { homeLayoutRepository.moveChildToDock(rowId, folderId, index, shownDockKeys()) }
+        }
+    }
+
+    /** An app dragged out of its open folder onto the remove pill leaves the home screen entirely. */
+    fun removeFromFolderEntirely(rowId: Long, folderId: Long, profile: Long) = viewModelScope.launch {
+        onLayoutOf(profile) { homeLayoutRepository.removeChild(rowId, folderId) }
+    }
+
     fun removeFromFolderEntirely(appItem: AppItem, folderId: Long, profile: Long) = viewModelScope.launch {
         onLayoutOf(profile) { homeLayoutRepository.removeChild(appItem, folderId) }
     }

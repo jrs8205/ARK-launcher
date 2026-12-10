@@ -12,5 +12,28 @@ import kotlinx.coroutines.sync.withLock
 object ShortcutPinLock {
     private val mutex = Mutex()
 
-    suspend fun <T> withLock(block: suspend () -> T): T = mutex.withLock { block() }
+    @Volatile private var generation = 0L
+
+    suspend fun <T> withLock(block: suspend () -> T): T = mutex.withLock { change(block) }
+
+    /** Check without holding up pins. If another pin or restore finished in the meantime, its
+     * publisher may have been reinstalled: ask again before committing the removal. */
+    suspend fun withLockIf(needed: () -> Boolean, block: suspend () -> Unit) {
+        while (true) {
+            val before = generation
+            if (!needed()) return
+            mutex.withLock {
+                if (before == generation) {
+                    change(block)
+                    return
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> change(block: suspend () -> T): T = try {
+        block()
+    } finally {
+        generation++
+    }
 }

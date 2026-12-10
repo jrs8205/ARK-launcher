@@ -58,7 +58,7 @@ internal fun LiftedFolderImage(
     ) {
         FolderIcon(
             name = folder.name,
-            apps = folder.apps,
+            children = folder.children,
             showLabel = showLabel,
             showName = showName,
             labelColor = labelColor,

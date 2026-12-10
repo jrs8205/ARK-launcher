@@ -145,10 +145,10 @@ class PlaceAtFolderTest {
     }
 
     @Test
-    fun aShortcutUnderTheDropStillSendsTheAppToTheFirstFreeCell() = runTest {
+    fun aWidgetUnderTheDropStillSendsTheAppToTheFirstFreeCell() = runTest {
         val dropped = app("dropped")
         dao.insert(
-            HomeItemEntity(packageName = "com.chat", className = "Main", shortcutId = "compose", page = 0, cellX = 0, cellY = 0),
+            HomeItemEntity(appWidgetId = 19, widgetProvider = "com.chat/Widget", page = 0, cellX = 0, cellY = 0),
         )
 
         assertThat(place(dropped, 0, 0)).isEqualTo(PlaceResult.Placed)
@@ -156,7 +156,7 @@ class PlaceAtFolderTest {
         val row = homeRow(dropped)
         assertThat(row).isNotNull()
         assertThat(Triple(row!!.page, row.cellX, row.cellY)).isEqualTo(Triple(0, 1, 0))
-        assertThat(dao.getAt(HOME, 0, 0, 0)?.shortcutId).isEqualTo("compose")
+        assertThat(dao.getAt(HOME, 0, 0, 0)?.appWidgetId).isEqualTo(19)
         assertThat(dao.getContainer(HOME)).hasSize(2)
     }
 

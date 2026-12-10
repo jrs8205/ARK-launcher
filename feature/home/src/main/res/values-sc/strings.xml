@@ -101,6 +101,7 @@
     <string name="folder_delete">Iscantzella sa cartella</string>
     <string name="folder_delete_title">Cheres iscantzellare sa cartella?</string>
     <string name="folder_delete_home_text">«%1$s» at a èssere bogada dae s\'ischermu printzipale. Sas aplicatziones suas abarrant in su calàsciu de sas aplicatziones.</string>
+    <string name="folder_delete_home_shortcuts">Sas incurtzaduras suas ant a èssere bogadas.</string>
     <string name="folder_delete_confirm">Iscantzella</string>
     <string name="home_options_widgets">Trastos</string>
     <string name="home_options_settings">Aviadore</string>

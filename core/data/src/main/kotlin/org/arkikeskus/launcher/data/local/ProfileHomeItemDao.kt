@@ -107,6 +107,9 @@ class ProfileHomeItemDao(
 
     override fun observeShortcutOwnersOfEveryProfile() = rows.observeShortcutOwnersOfEveryProfile()
 
+    override suspend fun allShortcutRows() = rows.allShortcutRows()
+    override suspend fun validShortcutRows() = rows.validShortcutRows()
+
     override suspend fun getAllOfEveryProfile() = rows.getAllOfEveryProfile()
 
     override suspend fun profileIds() = rows.profileIds()

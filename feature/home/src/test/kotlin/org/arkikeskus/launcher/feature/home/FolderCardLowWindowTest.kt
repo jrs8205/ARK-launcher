@@ -37,7 +37,7 @@ class FolderCardLowWindowTest {
 
     private val user = Process.myUserHandle()
     private val apps = (1..24).map { AppItem("com.app$it", "Main", user, 0L, "App $it") }
-    private val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
+    private val folder = PlacedFolder(id = 7, name = "Tools", children = apps.folderRows(), page = 0, cellX = 0, cellY = 0)
 
     private fun show(anchorBounds: Rect? = null) {
         compose.setContent {

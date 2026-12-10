@@ -133,11 +133,11 @@ object AppShortcuts {
         }
     }
 
-    /** Pins [item] to the system (union of the already-pinned set for its package + the new id).
+    /** Adds [item] to the system's pins and the [layoutIds] held across home profiles for this package and user.
      *  Suspends on IO: the query + pinShortcuts round-trips block, and the callers are UI paths.
      *  Returns whether the system pin succeeded, so the caller only stores a home row for a
      *  shortcut the system actually pinned (a failed pin would otherwise leave a dead home cell). */
-    suspend fun pin(context: Context, item: Item): Boolean = withContext(Dispatchers.IO) {
+    suspend fun pin(context: Context, item: Item, layoutIds: List<String>): Boolean = withContext(Dispatchers.IO) {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@withContext false
         runCatching {
             val pinned = launcherApps.getShortcuts(
@@ -146,7 +146,7 @@ object AppShortcuts {
                     .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
                 item.user,
             ).orEmpty().map { it.id }
-            val union = (pinned + item.id).distinct()
+            val union = (pinned + layoutIds + item.id).distinct()
             launcherApps.pinShortcuts(item.packageName, union, item.user)
             true
         }.getOrDefault(false)

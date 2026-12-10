@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.arkikeskus.launcher.data.FakeAppRowResolver
 import org.arkikeskus.launcher.data.InMemoryDataStore
 import org.arkikeskus.launcher.data.SettingsRepository
+import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemDao
 import org.arkikeskus.launcher.data.local.LauncherDatabase
 import org.junit.After
@@ -81,17 +82,36 @@ class BackupRepositoryTest {
         resolver.missing["p"] = setOf("gone")
         // The layout being replaced pinned a shortcut of another app: its pin is released.
         dao.insert(org.arkikeskus.launcher.data.local.HomeItemEntity(packageName = "q", shortcutId = "old", page = 0, cellX = 0, cellY = 0))
+        dao.insert(HomeItemEntity(containerId = 999, packageName = "orphan", shortcutId = "old", page = 0, cellX = 0, cellY = 0))
         val backup = doc(
             mapOf("home_columns" to 4),
-            BackupItem(1, -1, null, "p", "", true, "kept", 0, 0, 0),
-            BackupItem(2, -1, null, "p", "", true, "gone", 0, 1, 0),
+            BackupItem(10, -2, "Web", "", "", true, null, 0, 0, 0),
+            BackupItem(1, 10, null, "p", "", true, "kept", 0, 0, 0),
+            BackupItem(2, 10, null, "p", "", true, "gone", 0, 1, 0),
         )
 
         val result = repo().restoreDocument(backup, installedApps = listOf("p/P/0"))
 
-        assertThat(dao.getAll().map { it.shortcutId }).containsExactly("kept")
+        assertThat(dao.getContainerOrdered(10).map { it.shortcutId }).containsExactly("kept")
         assertThat(result.skipped).isEqualTo(1)
-        assertThat(resolver.pins).containsExactly("p" to 0L, listOf("kept"), "q" to 0L, emptyList<String>())
+        assertThat(resolver.pins).containsExactly("p" to 0L, listOf("kept"), "q" to 0L, emptyList<String>(), "orphan" to 0L, emptyList<String>())
+    }
+
+    @Test fun aMixedFolderSurvivesAFileRoundTripAndAnAbsentBrowserIsSkipped() = runTest {
+        val folder = dao.insert(HomeItemEntity(folderName = "Web", page = 0, cellX = 2, cellY = 0))
+        val app = HomeItemEntity(containerId = folder, packageName = "mail", className = "Main", page = 0, cellX = 0, cellY = 0)
+        dao.insert(app)
+        listOf("one", "https://two").forEachIndexed { index, id ->
+            dao.insert(app.copy(packageName = "browser", className = "", shortcutId = id, cellX = index + 1))
+        }
+        val backup = repo()
+        val file = BackupCodec.decode(BackupCodec.encode(backup.exportDocument(0, "1.4.0")))
+        backup.restoreDocument(file, installedApps = listOf("mail/Main/0", "browser/Main/0"))
+        assertThat(dao.getContainerOrdered(folder).map { it.shortcutId }).containsExactly(null, "one", "https://two").inOrder()
+        assertThat(resolver.pins["browser" to 0L]).containsExactly("one", "https://two")
+        backup.restoreDocument(file, installedApps = listOf("mail/Main/0"))
+        assertThat(dao.getAt(HomeItemEntity.HOME, 0, 2, 0)!!.packageName).isEqualTo("mail")
+        assertThat(resolver.pins["browser" to 0L]).isEmpty()
     }
 
     // --- Write order ------------------------------------------------------------------------------

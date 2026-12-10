@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.drop
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.CustomIcon
@@ -42,6 +44,15 @@ sealed interface DockTarget {
 data class DraggedDrawerFolder(val name: String, val apps: List<AppItem>, val icon: CustomIcon?)
 
 class HomeDragController {
+    var draggedShortcutId by mutableStateOf<Long?>(null)
+        private set
+
+    var shortcutIconSize by mutableStateOf(0.dp)
+        private set
+
+    /** Published by the workspace so a drawer or dock drop can name the shortcut it showed. */
+    var shownShortcutAt: (page: Int, x: Int, y: Int) -> Long? = { _, _, _ -> null }
+
     var draggedApp by mutableStateOf<AppItem?>(null)
         private set
 
@@ -171,7 +182,7 @@ class HomeDragController {
      */
     val scrollableWidgetRects = mutableStateMapOf<Long, Rect>()
 
-    val isDragging: Boolean get() = draggedApp != null || draggedFolderId != null || draggedDrawerFolder != null
+    val isDragging: Boolean get() = draggedShortcutId != null || draggedApp != null || draggedFolderId != null || draggedDrawerFolder != null
 
     /** True if [p] (root coords) is inside a placed widget that scrolls its own content. */
     fun isOverScrollableWidget(p: Offset): Boolean =
@@ -201,7 +212,22 @@ class HomeDragController {
     /** Lift [app] (long-press) for [token] — menu shows; not yet "moving". False if refused. */
     fun start(app: AppItem, from: DragSource, root: Offset, token: Any): Boolean {
         if (!claim(token)) return false
+        draggedShortcutId = null
         draggedApp = app
+        draggedFolderId = null
+        draggedDrawerFolder = null
+        source = from
+        rootPosition = root
+        moving = false
+        leftSource = false
+        return true
+    }
+
+    fun startShortcut(rowId: Long, from: DragSource, root: Offset, token: Any, iconSize: Dp): Boolean {
+        if (!claim(token)) return false
+        shortcutIconSize = iconSize
+        draggedShortcutId = rowId
+        draggedApp = null
         draggedFolderId = null
         draggedDrawerFolder = null
         source = from
@@ -214,6 +240,7 @@ class HomeDragController {
     /** Lift the folder [folderId] (long-press) for [token] — see [draggedFolderId]. False if refused. */
     fun startFolder(folderId: Long, from: DragSource, root: Offset, token: Any): Boolean {
         if (!claim(token)) return false
+        draggedShortcutId = null
         draggedApp = null
         draggedFolderId = folderId
         draggedDrawerFolder = null
@@ -227,6 +254,7 @@ class HomeDragController {
     /** Lift a folder of the app drawer (long-press) for [token] — see [draggedDrawerFolder]. False if refused. */
     fun startDrawerFolder(folder: DraggedDrawerFolder, root: Offset, token: Any): Boolean {
         if (!claim(token)) return false
+        draggedShortcutId = null
         draggedApp = null
         draggedFolderId = null
         draggedDrawerFolder = folder
@@ -259,6 +287,7 @@ class HomeDragController {
 
     fun stop(token: Any) {
         if (owner !== token) return
+        draggedShortcutId = null
         draggedApp = null
         draggedFolderId = null
         draggedDrawerFolder = null
@@ -269,6 +298,7 @@ class HomeDragController {
 
     /** HOME: ends whatever lift is held; its gesture sees [owns] turn false and drops nothing. */
     fun cancel() {
+        draggedShortcutId = null
         draggedApp = null
         draggedFolderId = null
         draggedDrawerFolder = null
@@ -315,12 +345,15 @@ class HomeDragController {
     }
 
     /** True while a drop at [p] on the dock has somewhere to land: a gap while the dock has room,
-     *  or a tile (which takes an app in even when the dock is full). Only apps land on tiles, and a
-     *  folder of the app drawer lands nowhere on the dock: its copy is made on the home grid only, so
+     *  or a tile, which takes an app or a shortcut even when the dock is full. A shortcut needs a tile.
+     *  A folder of the app drawer lands nowhere on the dock: its copy is made on the home grid only, so
      *  the dock must not light up for it as for a drop. */
     fun dockAccepts(p: Offset): Boolean =
         draggedDrawerFolder == null &&
-            isOverDock(p) && (dockHasSpace || (draggedApp != null && dockTargetAt(p) is DockTarget.Onto))
+            isOverDock(p) && when {
+                draggedShortcutId != null -> dockTargetAt(p) is DockTarget.Onto
+                else -> dockHasSpace || (draggedApp != null && dockTargetAt(p) is DockTarget.Onto)
+            }
 }
 
 @Composable

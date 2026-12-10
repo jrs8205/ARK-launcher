@@ -373,11 +373,11 @@ fun AppDrawerScreen(
         // A drop is for the home profile the drawer shows as the finger lifts: the state is read then, and the
         // view model places nothing if another profile is on by the time it writes.
         onDropOnHome = { app, page, cellX, cellY ->
-            viewModel.addToHomeAt(app, page, cellX, cellY, defaultFolderName, uiState.homeProfileId)
+            viewModel.addToHomeAt(app, page, cellX, cellY, defaultFolderName, uiState.homeProfileId, dragController.shownShortcutAt(page, cellX, cellY))
         },
         homeProfileId = uiState.homeProfileId,
         onDropFolderOnHome = { folder, page, cellX, cellY ->
-            viewModel.addFolderToHomeAt(folder, page, cellX, cellY, uiState.homeProfileId)
+            viewModel.addFolderToHomeAt(folder, page, cellX, cellY, uiState.homeProfileId, dragController.shownShortcutAt(page, cellX, cellY))
         },
         onDropOnDock = { app, target -> viewModel.dropOnDock(app, target, defaultFolderName, uiState.homeProfileId) },
         showLabels = uiState.showLabels,

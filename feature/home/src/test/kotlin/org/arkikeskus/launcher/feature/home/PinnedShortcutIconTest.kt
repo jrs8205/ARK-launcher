@@ -45,6 +45,20 @@ class PinnedShortcutIconTest {
         return shot.getPixel(centre.x.roundToInt(), centre.y.roundToInt())
     }
 
+    @Test fun aFolderPreviewDrawsItsFirstShortcut() {
+        compose.setContent {
+            FolderIcon(name = "Web", children = listOf(FolderChild.Shortcut(shortcut(true))), showLabel = false,
+                badgeCount = 0, badgeShowCount = false)
+        }
+        val bounds = compose.onNodeWithContentDescription("Mia", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val view = (compose as AndroidComposeTestRule<*, *>).activity.window.decorView
+        val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnIdle { view.draw(android.graphics.Canvas(shot)) }
+        val pixel = shot.getPixel(bounds.center.x.roundToInt(), bounds.center.y.roundToInt())
+        assertThat(android.graphics.Color.red(pixel)).isGreaterThan(200)
+        assertThat(android.graphics.Color.green(pixel)).isLessThan(60)
+    }
+
     @Test fun aShortcutTheAppDisabledIsDrawnPaleGrey() {
         val p = iconCentre(enabled = false)
         val (r, g, b) = Triple(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p))

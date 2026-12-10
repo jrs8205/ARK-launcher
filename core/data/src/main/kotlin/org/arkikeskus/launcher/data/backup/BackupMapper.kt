@@ -123,20 +123,21 @@ object BackupMapper {
 
         // Folder children: only rows whose parent folder survived (an orphan is an invisible row
         // that still blocks cells); cellX is the in-folder order index, not a grid coordinate.
+        val seenShortcuts = HashSet<Triple<Long, String, String>>()
         val seenChildCells = HashSet<List<Long>>()
         for (it in childItems) {
             val keep = when {
                 it.containerId !in keptFolderIds -> false
                 it.builtinType != null || it.widgetProvider != null || it.folderName != null -> false
                 !it.mainProfile -> false
-                // Folders render only apps: a shortcut child would be an invisible extra child.
-                it.shortcutId != null -> false
+                it.shortcutId != null -> it.packageName in installedPackages && (it.packageName to it.shortcutId) !in missingShortcuts
                 else -> "${it.packageName}/${it.className}" in installedAppKeys
             }
             if (!keep) { skipped++; continue }
             if (it.id in seenIds) { skipped++; continue }
             val appKey = "${it.containerId}/${it.packageName}/${it.className}"
-            if (appKey in seenAppKeys) { skipped++; continue }
+            val shortcutKey = it.shortcutId?.let { id -> Triple(it.containerId, it.packageName, id) }
+            if (if (shortcutKey == null) appKey in seenAppKeys else shortcutKey in seenShortcuts) { skipped++; continue }
             val sane = it.page in 0..HomeLayoutRepository.MAX_PAGES &&
                 it.cellX in 0..MAX_CHILD_INDEX && it.cellY in 0..MAX_CHILD_INDEX
             if (!sane) { skipped++; continue }
@@ -144,7 +145,7 @@ object BackupMapper {
                 skipped++; continue
             }
             seenIds.add(it.id)
-            seenAppKeys.add(appKey)
+            if (shortcutKey != null) seenShortcuts.add(shortcutKey) else seenAppKeys.add(appKey)
             kept.add(entity(it, mainUserSerial, 1, 1))
         }
 
@@ -163,15 +164,9 @@ object BackupMapper {
             if (order == null) e else e.copy(page = 0, cellX = order, cellY = 0)
         }
 
-        // Mirror HomeLayoutRepository.dissolveIfNeeded for the ONE write path that can produce an
-        // under-filled folder (children dropped above as uninstalled): a folder restored with zero
-        // children would be stuck on the grid forever — folders have no delete affordance and an
-        // empty one has nothing to long-press — and a single-child folder dissolves to that app on
-        // the folder's own cell (or dock slot), exactly like the live paths. Also like
-        // dissolveIfNeeded, a last child whose app already has its own row in the folder's container
-        // goes with the folder (two rows of one app in a container break drag and remove) and the
-        // folder's cell stays empty.
-        val childCounts = kept.filter { it.isChild }.groupingBy { it.containerId }.eachCount()
+        // Apply the live folder rules after filtering: promote a single surviving child,
+        // keeping a dock folder around a shortcut because the dock has no bare shortcut tile.
+        val childrenOf = kept.filter { it.isChild }.groupBy { it.containerId }
         // Grows as children are promoted: two dissolving folders holding the same app would otherwise
         // both put it in the container, and two rows of one app there break drag and remove.
         val ownKeys = HashMap<Long, HashSet<String>>()
@@ -180,7 +175,9 @@ object BackupMapper {
         val dropped = HashSet<Long>()
         for (folder in kept) {
             if (folder.folderName == null) continue
-            when (childCounts[folder.id] ?: 0) {
+            val children = childrenOf[folder.id].orEmpty()
+            if (folder.containerId == HomeItemEntity.DOCK && children.singleOrNull()?.isShortcut == true) continue
+            when (children.size) {
                 0 -> { dropped.add(folder.id); skipped++ }
                 1 -> { dissolving[folder.id] = folder; skipped++ }
             }
@@ -190,7 +187,7 @@ object BackupMapper {
             val folder = dissolving[e.containerId]
             when {
                 e.folderName != null && (e.id in dropped || e.id in dissolving) -> null
-                folder != null && !ownKeys.getOrPut(folder.containerId) { HashSet() }.add(e.key) -> { skipped++; null }
+                folder != null && e.isApp && !ownKeys.getOrPut(folder.containerId) { HashSet() }.add(e.key) -> { skipped++; null }
                 folder != null ->
                     e.copy(containerId = folder.containerId, page = folder.page, cellX = folder.cellX, cellY = folder.cellY)
                 else -> e

@@ -546,21 +546,35 @@ class BackupMapperTest {
         assertThat(mapping.skipped).isEqualTo(1)
     }
 
+    @Test fun twoDissolvingFoldersKeepBothPagesOfTheSameBrowser() {
+        val items = listOf(
+            BackupItem(10, -1, "A", "", "", true, null, 0, 0, 0),
+            BackupItem(20, -1, "B", "", "", true, null, 0, 1, 0),
+            BackupItem(11, 10, null, "browser", "", true, "one", 0, 0, 0),
+            BackupItem(21, 20, null, "browser", "", true, "two", 0, 0, 0),
+        )
+        val rows = toEntities(items, installedPackages = setOf("browser")).entities
+        assertThat(rows.map { Triple(it.containerId, it.cellX, it.shortcutId) })
+            .containsExactly(Triple(-1L, 0, "one"), Triple(-1L, 1, "two"))
+    }
+
     @Test
-    fun toEntities_skips_a_shortcut_inside_a_folder() {
-        // Folders render only apps: a shortcut child would be an invisible extra child.
+    fun toEntities_keeps_distinct_shortcuts_inside_a_folder() {
+        // Distinct pages of one browser survive. A second copy of the same page in this folder does not.
         val items = listOf(
             BackupItem(10, -1, "Tools", "", "", true, null, 0, 0, 0),
             BackupItem(11, 10, null, "com.a", "A", true, null, 0, 0, 0),
             BackupItem(12, 10, null, "com.b", "B", true, null, 0, 1, 0),
             BackupItem(13, 10, null, "com.p", "", true, "s", 0, 2, 0),
+            BackupItem(14, 10, null, "com.p", "", true, "t", 0, 3, 0),
+            BackupItem(15, 10, null, "com.p", "", true, "s", 0, 4, 0),
         )
         val mapping = toEntities(
             items,
             installedAppKeys = setOf("com.a/A", "com.b/B"),
             installedPackages = setOf("com.a", "com.b", "com.p"),
         )
-        assertThat(mapping.entities.map { it.id }).containsExactly(10L, 11L, 12L)
+        assertThat(mapping.entities.map { it.id }).containsExactly(10L, 11L, 12L, 13L, 14L).inOrder()
         assertThat(mapping.skipped).isEqualTo(1)
     }
 }

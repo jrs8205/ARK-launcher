@@ -6,12 +6,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One entry in the home layout. A single table holds three shapes, distinguished by [containerId]
- * and [folderName]:
+ * One entry in the home layout, with its placement and kind:
  *  - **App on home**: [containerId] = [HOME], [folderName] = null, package set, at a home cell.
  *  - **Folder on home**: [containerId] = [HOME], [folderName] != null, package empty, at a home cell.
  *    Its [id] is the container id its children point at.
- *  - **App inside a folder**: [containerId] = the folder's id; [page]/[cellX]/[cellY] are the in-folder
+ *  - **App or pinned shortcut inside a folder**: [containerId] = the folder's id; [page]/[cellX]/[cellY] are the in-folder
  *    order rather than a home cell.
  *  - **Pinned deep shortcut on home**: [containerId] = [HOME], [shortcutId] != null, [packageName] is
  *    the publishing app, at a home cell. Launched via LauncherApps.startShortcut.
@@ -101,4 +100,11 @@ data class HomeItemEntity(
         /** [builtinType] of the people widget (conversations grouped by person, as quiet tiles). */
         const val BUILTIN_PEOPLE = "people"
     }
+}
+
+/** The rows contributing a system pin, including children of a folder on either surface of the same profile. */
+internal fun List<HomeItemEntity>.pinnedShortcutRows(): List<HomeItemEntity> {
+    val folders = filter { it.isFolder && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK) }
+        .associateBy { it.id }
+    return filter { it.isShortcut && (it.containerId == HomeItemEntity.HOME || folders[it.containerId]?.homeProfileId == it.homeProfileId) }
 }

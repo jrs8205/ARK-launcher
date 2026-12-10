@@ -18,6 +18,7 @@ import org.arkikeskus.launcher.data.ShortcutPinLock
 import org.arkikeskus.launcher.data.WidgetIdReleaser
 import org.arkikeskus.launcher.data.local.HomeItemDao
 import org.arkikeskus.launcher.data.local.HomeItemEntity
+import org.arkikeskus.launcher.data.local.pinnedShortcutRows
 import org.arkikeskus.launcher.data.profile.HomeProfileStore
 import org.arkikeskus.launcher.data.screensaver.DreamPreferences
 import org.arkikeskus.launcher.data.screensaver.ScreensaverSettingsStore
@@ -333,18 +334,21 @@ class BackupRepository @Inject constructor(
      *  launcher's profile: a pin made by another device's launcher can't be carried over, and such
      *  a row would never render. Unanswerable queries (not the default home app yet) drop nothing;
      *  the startup sweep re-checks those rows later. */
-    private fun missingShortcuts(items: List<BackupItem>, packages: Set<String>, userSerial: Long): Set<Pair<String, String>> =
-        items.filter { it.mainProfile && it.containerId == HomeItemEntity.HOME && it.packageName in packages }
+    private fun missingShortcuts(items: List<BackupItem>, packages: Set<String>, userSerial: Long): Set<Pair<String, String>> {
+        val folders = items.filter { it.folderName != null && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK) }
+            .mapTo(HashSet()) { it.id }
+        return items.filter { it.mainProfile && (it.containerId == HomeItemEntity.HOME || it.containerId in folders) && it.packageName in packages }
             .mapNotNull { item -> item.shortcutId?.let { item.packageName to it } }
             .groupBy({ it.first }, { it.second })
             .flatMap { (pkg, ids) -> resolver.missingShortcuts(pkg, userSerial, ids.distinct()).map { pkg to it } }
             .toSet()
+    }
 
     /** Makes the system pin sets match the restored shortcut rows, the invariant removeShortcut
      *  keeps: restored shortcuts get pinned to this launcher, and the pins of shortcut rows the
      *  restore replaced are released. Best effort — a refusal leaves the rows as they are. */
     private fun repinShortcuts(before: List<HomeItemEntity>, after: List<HomeItemEntity>) {
-        val pinned = after.filter { it.isShortcut && it.containerId == HomeItemEntity.HOME }
+        val pinned = after.pinnedShortcutRows()
             .groupBy({ it.packageName to it.userSerial }, { it.shortcutId!! })
         val owners = before.filter { it.isShortcut }.map { it.packageName to it.userSerial }.toSet() + pinned.keys
         for (owner in owners) resolver.pinShortcuts(owner.first, owner.second, pinned[owner].orEmpty().distinct())

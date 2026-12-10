@@ -87,7 +87,7 @@ class IconShapeRequestTest {
 
     @Test fun theSmallIconsInsideAFolderTakeTheShape() {
         show(IconShape.SQUARE) {
-            FolderIcon(name = "Tools", apps = listOf(app), showLabel = false, badgeCount = 0, badgeShowCount = false)
+            FolderIcon(name = "Tools", children = listOf(app).folderRows(), showLabel = false, badgeCount = 0, badgeShowCount = false)
         }
         compose.waitUntil(5_000) { apps.isNotEmpty() }
 

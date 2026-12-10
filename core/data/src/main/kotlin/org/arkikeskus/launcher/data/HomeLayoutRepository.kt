@@ -9,6 +9,7 @@ import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.DOCK
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.HOME
 import org.arkikeskus.launcher.data.local.LauncherDatabase
 import org.arkikeskus.launcher.data.local.inHomeProfile
+import org.arkikeskus.launcher.data.local.pinnedShortcutRows
 import org.arkikeskus.launcher.model.AppItem
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -168,7 +169,8 @@ class HomeLayoutRepository @Inject constructor(
     /** Places [appItem] on the home screen at a cell (a dock→home or drawer→home drop). An app in
      *  that cell folds the two into a new folder named [folderName] and a folder there takes the
      *  icon in — what a drop between two home icons does — an icon already on home leaving its old
-     *  cell for it. Anything else under the finger (a shortcut, a widget, a builtin) swaps with an
+     *  cell for it. A shortcut folds only when [shownShortcutId] identifies the visible page.
+     *  An unseen shortcut, a widget or a builtin swaps with an
      *  icon already on home or sends a new one to the first free cell. Nothing is stored unless the
      *  result is [PlaceResult.Placed]. */
     suspend fun placeAt(
@@ -179,13 +181,15 @@ class HomeLayoutRepository @Inject constructor(
         columns: Int,
         rows: Int,
         folderName: String,
+        shownShortcutId: Long? = null,
     ): PlaceResult =
         tx {
             val existing = dao.getByKey(HOME, appItem.packageName, appItem.className, appItem.userSerial)
             val occupant = if (isShownPage(page)) dao.getAt(HOME, page, cellX, cellY) else null
+            if (shownShortcutId != null && (occupant?.id != shownShortcutId || !occupant.isShortcut)) return@tx PlaceResult.Blocked
             if (occupant != null && occupant.id != existing?.id) {
                 when {
-                    occupant.isApp -> {
+                    occupant.isApp || occupant.isShortcut && occupant.id == shownShortcutId -> {
                         foldApps(occupant, existing, appItem, folderName)
                         return@tx PlaceResult.Placed
                     }
@@ -253,7 +257,7 @@ class HomeLayoutRepository @Inject constructor(
     /** Moves/swaps a folder (or any home row, by id) to a target home cell. */
     suspend fun moveFolder(folderId: Long, page: Int, cellX: Int, cellY: Int): Boolean =
         tx {
-            val source = dao.getById(folderId) ?: return@tx false
+            val source = dao.getById(folderId)?.takeIf { it.containerId == HOME } ?: return@tx false
             moveOrSwap(source, page, cellX, cellY)
         }
 
@@ -351,13 +355,31 @@ class HomeLayoutRepository @Inject constructor(
     suspend fun homeShortcutIds(packageName: String, userSerial: Long): List<String> =
         dao.shortcutIdsOfEveryProfile(packageName, userSerial).distinct()
 
+    /** Within the caller's pin lock, snapshot the identities lost to a bulk deletion. A row moved
+     * or promoted by folder repair keeps its pin, as does a copy in another home profile. */
+    suspend fun <T> trackPinRemoval(change: suspend () -> T): Pair<T, List<RemainingPins>> = db.withTransaction {
+        val before = dao.allShortcutRows()
+        val result = change()
+        val remainingRows = if (before.isEmpty()) emptyList() else dao.allShortcutRows()
+        val survivingIds = remainingRows.mapTo(HashSet()) { it.id }
+        val removed = before.filterNot { it.id in survivingIds }
+            .distinctBy { Triple(it.packageName, it.userSerial, it.shortcutId) }
+        val remaining = if (removed.isEmpty()) emptyMap() else dao.validShortcutRows()
+            .groupBy({ it.packageName to it.userSerial }, { it.shortcutId!! })
+        val lost = removed.map { row ->
+            RemainingPins(row.packageName, row.userSerial, remaining[row.packageName to row.userSerial].orEmpty().distinct(), row.shortcutId!!)
+        }
+        result to lost
+    }
+
     /** Removes a pinned-shortcut row; returns the ids still pinned for its (package, user), in every
      *  home profile, so the caller can re-pin the remaining set in the system (pinShortcuts replaces the
      *  whole set). */
-    suspend fun removeShortcut(rowId: Long): RemainingPins? = tx {
+    suspend fun removeShortcut(rowId: Long, expectedContainer: Long? = null): RemainingPins? = tx {
         val row = dao.getById(rowId) ?: return@tx null
-        if (!row.isShortcut) return@tx null
+        if (!row.isShortcut || (expectedContainer != null && row.containerId != expectedContainer)) return@tx null
         dao.deleteById(rowId)
+        repairSourceFolder(row.containerId)
         val remaining = homeShortcutIds(row.packageName, row.userSerial)
         RemainingPins(row.packageName, row.userSerial, remaining, removedShortcutId = row.shortcutId.orEmpty())
     }
@@ -416,17 +438,50 @@ class HomeLayoutRepository @Inject constructor(
     /** [target]'s cell (on home or in the dock) becomes a folder named [name] holding [target] first
      *  and [dropped] second — [droppedRow], its row wherever it was, moves in; without one a new child
      *  row is made. Returns the folder's id. */
-    private suspend fun foldApps(target: HomeItemEntity, droppedRow: HomeItemEntity?, dropped: AppItem, name: String): Long {
+    private suspend fun foldApps(target: HomeItemEntity, droppedRow: HomeItemEntity?, dropped: AppItem, name: String): Long =
+        foldRows(target, droppedRow ?: homeApp(dropped, HOME, 0, 0, 0), name)
+
+    private suspend fun foldRows(target: HomeItemEntity, dropped: HomeItemEntity, name: String): Long {
         // Folder starts off-grid so it doesn't clash with the target cell it's about to take over.
         val folderId = dao.insert(
             HomeItemEntity(containerId = target.containerId, folderName = name, page = -1, cellX = -1, cellY = -1),
         )
         dao.moveById(target.id, folderId, 0, 0, 0)
-        if (droppedRow != null) dao.moveById(droppedRow.id, folderId, 0, 1, 0)
-        else dao.insert(homeApp(dropped, folderId, 0, 1, 0))
+        if (dropped.id != 0L) dao.moveById(dropped.id, folderId, 0, 1, 0)
+        else dao.insert(dropped.copy(containerId = folderId, page = 0, cellX = 1, cellY = 0))
         dao.moveById(folderId, target.containerId, target.page, target.cellX, target.cellY)
         return folderId
     }
+
+    /** A drop between two existing rows, in the containers the screen showed. */
+    suspend fun dropOnTile(rowId: Long, from: Long, targetId: Long, targetContainer: Long, name: String): Boolean = tx {
+        val row = dao.getById(rowId)?.takeIf { it.containerId == from && (it.isApp || it.isShortcut) } ?: return@tx false
+        val target = dao.getById(targetId)?.takeIf { it.containerId == targetContainer } ?: return@tx false
+        if (targetContainer != HOME && targetContainer != DOCK || target.id == row.id || target.id == from) return@tx false
+        if (from != HOME && from != DOCK && !isSurfaceFolder(from)) return@tx false
+        when {
+            target.isFolder -> {
+                val children = dao.getContainerOrdered(target.id)
+                val duplicate = children.any { it.sameChildAs(row) }
+                if (duplicate && row.isShortcut) return@tx false
+                if (duplicate) dao.deleteById(row.id)
+                else dao.moveById(row.id, target.id, 0, children.size, 0)
+            }
+            from != HOME && from != DOCK && row.isApp && target.isApp && target.sameChildAs(row) -> dao.deleteById(row.id)
+            (target.isApp || target.isShortcut) && !target.sameChildAs(row) -> foldRows(target, row, name)
+            else -> return@tx false
+        }
+        repairSourceFolder(from)
+        if (from == DOCK) renumberDock()
+        true
+    }
+
+    private suspend fun isSurfaceFolder(id: Long): Boolean =
+        dao.getById(id)?.let { it.isFolder && (it.containerId == HOME || it.containerId == DOCK) } == true
+
+    private fun HomeItemEntity.sameChildAs(other: HomeItemEntity): Boolean =
+        packageName == other.packageName && userSerial == other.userSerial &&
+            if (isShortcut || other.isShortcut) shortcutId == other.shortcutId else className == other.className
 
     /** Appends [dropped] to [folderId] after its current children — [droppedRow], its home row,
      *  moves in; without one a new child row is made. A folder that already holds the app takes
@@ -466,16 +521,25 @@ class HomeLayoutRepository @Inject constructor(
         tx {
             val row = dao.getByKey(folderId, appItem.packageName, appItem.className, appItem.userSerial)
                 ?: return@tx true
+            removeFromFolder(row.id, folderId, columns, rows)
+        }
+
+    suspend fun removeFromFolder(rowId: Long, folderId: Long, columns: Int, rows: Int): Boolean =
+        takeFromFolder(rowId, folderId, columns, rows) == PlaceResult.Placed
+
+    suspend fun takeFromFolder(rowId: Long, folderId: Long, columns: Int, rows: Int): PlaceResult =
+        tx {
+            val row = dao.getById(rowId)?.takeIf { it.containerId == folderId && isSurfaceFolder(folderId) } ?: return@tx PlaceResult.Blocked
             if (onHome(row)) {
                 dao.deleteById(row.id)
             } else {
                 val (p, x, y) = firstFreeCell(dao.getContainer(HOME), columns, rows)
-                if (!isShownPage(p)) return@tx false
+                if (!isShownPage(p)) return@tx PlaceResult.HomeFull
                 dao.moveById(row.id, HOME, p, x, y)
             }
             reindexFolder(folderId)
             dissolveIfNeeded(folderId)
-            true
+            PlaceResult.Placed
         }
 
     /**
@@ -488,10 +552,18 @@ class HomeLayoutRepository @Inject constructor(
      */
     suspend fun moveWithinFolder(folderId: Long, appItem: AppItem, before: AppItem?): Boolean =
         tx {
+            val moving = dao.getByKey(folderId, appItem.packageName, appItem.className, appItem.userSerial) ?: return@tx false
+            val next = before?.let { dao.getByKey(folderId, it.packageName, it.className, it.userSerial) }
+            moveWithinFolder(folderId, moving.id, next?.id)
+        }
+
+    suspend fun moveWithinFolder(folderId: Long, rowId: Long, beforeId: Long?): Boolean =
+        tx {
             val children = dao.getContainerOrdered(folderId)
-            val moving = children.firstOrNull { it.key == appItem.key } ?: return@tx false
+            if (!isSurfaceFolder(folderId)) return@tx false
+            val moving = children.firstOrNull { it.id == rowId } ?: return@tx false
             val rest = children.filter { it.id != moving.id }
-            val insertAt = before?.let { b -> rest.indexOfFirst { it.key == b.key } }?.takeIf { it >= 0 } ?: rest.size
+            val insertAt = beforeId?.let { id -> rest.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: rest.size
             val order = rest.toMutableList().apply { add(insertAt, moving) }
             if (order.map { it.id } == children.map { it.id }) return@tx true
             order.forEachIndexed { i, child -> dao.moveById(child.id, folderId, 0, -1 - i, 0) }
@@ -503,12 +575,12 @@ class HomeLayoutRepository @Inject constructor(
      * An app dragged out of an open folder onto a home cell: the child row itself leaves [folderId]
      * for the cell with exactly [placeAt]'s rules — an empty cell takes it, an app there folds the two
      * into a new folder named [folderName] (that app first), a folder there takes it in at the end,
-     * the source folder's own cell changes nothing, a shortcut's, widget's or builtin's cell sends it
+     * a shortcut folds with the child, the source folder's cell changes nothing, a widget or builtin sends it
      * to the first free cell. An app that already has its own home icon merges into it (the child
      * row goes) instead of making a duplicate icon. [PlaceResult.HomeFull] — nothing changed — when
      * it needs a cell and every page the pager shows is full, or when [page] is one the pager never
-     * shows (the trailing drop page). Never [PlaceResult.Blocked]. The remaining children are
-     * re-indexed and a folder left with one app dissolves.
+     * shows (the trailing drop page). A refused tile drop returns [PlaceResult.Blocked].
+     * Re-index the remaining children and promote a lone child where that surface accepts it.
      */
     suspend fun moveOutOfFolderTo(
         appItem: AppItem,
@@ -523,31 +595,40 @@ class HomeLayoutRepository @Inject constructor(
         tx {
             val child = dao.getByKey(folderId, appItem.packageName, appItem.className, appItem.userSerial)
                 ?: return@tx PlaceResult.Placed
-            if (onHome(child)) {
-                dao.deleteById(child.id)
-            } else {
-                if (!isShownPage(page)) return@tx PlaceResult.HomeFull
-                val occupant = dao.getAt(HOME, page, cellX, cellY)
-                when {
-                    occupant?.id == folderId -> return@tx PlaceResult.Placed
-                    occupant?.isApp == true -> foldApps(occupant, child, appItem, folderName)
-                    occupant?.isFolder == true -> joinFolder(occupant.id, child, appItem)
-                    else -> {
-                        val items = dao.getContainer(HOME)
-                        val (p, x, y) = if (occupant == null && !cellInWidget(items, -1L, page, cellX, cellY)) {
-                            Triple(page, cellX, cellY)
-                        } else {
-                            firstFreeCell(items, columns, rows)
-                        }
-                        if (!isShownPage(p)) return@tx PlaceResult.HomeFull
-                        dao.moveById(child.id, HOME, p, x, y)
+            moveOutOfFolderTo(child.id, folderId, page, cellX, cellY, columns, rows, folderName)
+        }
+
+    suspend fun moveOutOfFolderTo(
+        rowId: Long, folderId: Long, page: Int, cellX: Int, cellY: Int, columns: Int, rows: Int, folderName: String,
+        allowTileDrop: Boolean = true,
+    ): PlaceResult = tx {
+        val child = dao.getById(rowId)?.takeIf { it.containerId == folderId && isSurfaceFolder(folderId) } ?: return@tx PlaceResult.Blocked
+        val occupant = dao.getAt(HOME, page, cellX, cellY)
+        if (!allowTileDrop && occupant != null && (occupant.isApp || occupant.isShortcut || occupant.isFolder)) return@tx PlaceResult.Blocked
+        if (onHome(child)) {
+            dao.deleteById(child.id)
+        } else {
+            if (!isShownPage(page)) return@tx PlaceResult.HomeFull
+            when {
+                occupant?.id == folderId -> return@tx PlaceResult.Placed
+                occupant != null && (occupant.isApp || occupant.isShortcut || occupant.isFolder) ->
+                    return@tx if (dropOnTile(rowId, folderId, occupant.id, HOME, folderName)) PlaceResult.Placed else PlaceResult.Blocked
+                else -> {
+                    val items = dao.getContainer(HOME)
+                    val (p, x, y) = if (occupant == null && !cellInWidget(items, -1L, page, cellX, cellY)) {
+                        Triple(page, cellX, cellY)
+                    } else {
+                        firstFreeCell(items, columns, rows)
                     }
+                    if (!isShownPage(p)) return@tx PlaceResult.HomeFull
+                    dao.moveById(child.id, HOME, p, x, y)
                 }
             }
-            reindexFolder(folderId)
-            dissolveIfNeeded(folderId)
-            PlaceResult.Placed
         }
+        reindexFolder(folderId)
+        dissolveIfNeeded(folderId)
+        PlaceResult.Placed
+    }
 
     /** Deletes the child row of [appItem] in [folderId] — the app went to the dock, or to the remove
      *  pill — then re-indexes the rest and dissolves a folder left with one app. No-op when the row
@@ -556,6 +637,13 @@ class HomeLayoutRepository @Inject constructor(
         tx {
             val child = dao.getByKey(folderId, appItem.packageName, appItem.className, appItem.userSerial)
                 ?: return@tx
+            removeChild(child.id, folderId)
+        }
+    }
+
+    suspend fun removeChild(rowId: Long, folderId: Long) {
+        tx {
+            val child = dao.getById(rowId)?.takeIf { it.containerId == folderId && isSurfaceFolder(folderId) && it.isApp } ?: return@tx
             dao.deleteById(child.id)
             reindexFolder(folderId)
             dissolveIfNeeded(folderId)
@@ -588,13 +676,20 @@ class HomeLayoutRepository @Inject constructor(
         tx {
             if (dao.getById(folderId)?.isFolder != true) return@tx
             val children = dao.getContainerOrdered(folderId)
-            val rank = keysInOrder.withIndex().associate { (index, key) -> key to index }
-            // sortedBy is stable: the unnamed children stay in the order they had.
-            val order = children.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
-            if (order.map { it.id } == children.map { it.id }) return@tx
-            order.forEachIndexed { i, child -> dao.moveById(child.id, folderId, 0, -1 - i, 0) }
-            order.forEachIndexed { i, child -> dao.moveById(child.id, folderId, 0, i, 0) }
+            val ids = keysInOrder.mapNotNull { key -> children.firstOrNull { it.isApp && it.key == key }?.id }
+            sortFolderRows(folderId, ids)
         }
+    }
+
+    suspend fun sortFolderRows(folderId: Long, ids: List<Long>) = tx {
+        if (dao.getById(folderId)?.isFolder != true) return@tx
+        val children = dao.getContainerOrdered(folderId)
+        val rank = ids.withIndex().associate { (index, id) -> id to index }
+        // sortedBy is stable: the unnamed children stay in the order they had.
+        val order = children.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+        if (order.map { it.id } == children.map { it.id }) return@tx
+        order.forEachIndexed { i, child -> dao.moveById(child.id, folderId, 0, -1 - i, 0) }
+        order.forEachIndexed { i, child -> dao.moveById(child.id, folderId, 0, i, 0) }
     }
 
     suspend fun renameFolder(folderId: Long, name: String) {
@@ -604,9 +699,10 @@ class HomeLayoutRepository @Inject constructor(
     /** Deletes a folder together with every child. The way out for a folder whose apps all fail to
      *  resolve (disabled, a paused profile): it renders empty, so no child can be dragged out of it.
      *  No-op when [folderId] is gone or isn't a folder. */
-    suspend fun removeFolder(folderId: Long) {
+    suspend fun removeFolder(folderId: Long, keepShortcutChildren: Boolean = false) {
         tx {
             val folder = dao.getById(folderId)?.takeIf { it.isFolder } ?: return@tx
+            if (keepShortcutChildren && dao.getContainer(folderId).any { it.isShortcut }) return@tx
             dao.deleteByContainers(listOf(folderId))
             dao.deleteById(folderId)
             // A dock folder leaves a slot gap; the next append counts the rows for its slot and would
@@ -694,8 +790,14 @@ class HomeLayoutRepository @Inject constructor(
      *  there does its dock row go (the dock closes the gap). */
     suspend fun moveDockAppToHome(
         app: AppItem, page: Int, cellX: Int, cellY: Int, columns: Int, rows: Int, folderName: String,
+        shownShortcutId: Long? = null,
     ): PlaceResult = tx {
-        val result = placeAt(app, page, cellX, cellY, columns, rows, folderName)
+        val source = dockRow(app) ?: return@tx PlaceResult.Blocked
+        val target = dao.getAt(HOME, page, cellX, cellY)
+        if (target?.isShortcut == true && target.id == shownShortcutId && isShownPage(page)) {
+            return@tx if (dropOnTile(source.id, DOCK, target.id, HOME, folderName)) PlaceResult.Placed else PlaceResult.Blocked
+        }
+        val result = placeAt(app, page, cellX, cellY, columns, rows, folderName, shownShortcutId)
         if (result == PlaceResult.Placed) {
             dao.deleteByKey(DOCK, app.packageName, app.className, app.userSerial)
             renumberDock()
@@ -724,7 +826,13 @@ class HomeLayoutRepository @Inject constructor(
         tx {
             val child = dao.getByKey(folderId, app.packageName, app.className, app.userSerial)
                 ?: return@tx
-            val existing = dockRow(app)
+            moveChildToDock(child.id, folderId, index, shownKeys)
+        }
+
+    suspend fun moveChildToDock(rowId: Long, folderId: Long, index: Int?, shownKeys: Set<String>?) =
+        tx {
+            val child = dao.getById(rowId)?.takeIf { it.containerId == folderId && it.isApp && isSurfaceFolder(folderId) } ?: return@tx
+            val existing = dao.getByKey(DOCK, child.packageName, child.className, child.userSerial)
             val row = if (existing != null) {
                 dao.deleteById(child.id)
                 existing
@@ -755,6 +863,7 @@ class HomeLayoutRepository @Inject constructor(
             val targetRow = dockRow(target) ?: return@tx -1L
             val droppedRow = fromContainer?.let { dao.getByKey(it, dropped.packageName, dropped.className, dropped.userSerial) }
             if (droppedRow?.id == targetRow.id) return@tx -1L
+            if (fromContainer != null && droppedRow == null) return@tx -1L
             val folderId = foldApps(targetRow, droppedRow, dropped, name)
             repairSourceFolder(fromContainer)
             renumberDock()
@@ -767,6 +876,7 @@ class HomeLayoutRepository @Inject constructor(
         if (fromContainer == folderId) return@tx
         if (dao.getById(folderId)?.isFolder != true) return@tx
         val row = fromContainer?.let { dao.getByKey(it, app.packageName, app.className, app.userSerial) }
+        if (fromContainer != null && row == null) return@tx
         joinFolder(folderId, row, app)
         repairSourceFolder(fromContainer)
         renumberDock()
@@ -795,6 +905,7 @@ class HomeLayoutRepository @Inject constructor(
                 return@tx false
             }
             dao.moveById(folderId, HOME, page, cellX, cellY)
+            if (dao.getContainer(folderId).singleOrNull()?.isShortcut == true) dissolveIfNeeded(folderId)
             renumberDock()
             true
         }
@@ -853,6 +964,7 @@ class HomeLayoutRepository @Inject constructor(
             1 -> {
                 if (folder == null) return
                 val last = children.first()
+                if (folder.containerId == DOCK && last.isShortcut) return
                 dao.deleteById(folderId) // free the cell first
                 if (hasOwnRow(folder.containerId, last)) {
                     dao.deleteById(last.id)
@@ -885,6 +997,8 @@ class HomeLayoutRepository @Inject constructor(
         // Widgets occupy a rectangle and aren't swappable in MVP: cancel a drop onto/into one.
         if (cellInWidget(dao.getContainer(HOME), source.id, page, cellX, cellY)) return false
         val occupant = dao.getAt(HOME, page, cellX, cellY)
+        // Shortcut drops on visible tiles use dropOnTile. A new occupant of a free target stays put.
+        if (source.isShortcut && occupant != null && occupant.id != source.id) return false
         when {
             occupant == null -> dao.moveById(source.id, HOME, page, cellX, cellY)
             occupant.id == source.id -> Unit
@@ -1007,7 +1121,7 @@ class HomeLayoutRepository @Inject constructor(
             // A pinned shortcut row goes only when the system says the shortcut is gone: while the
             // launcher is not the default home (or the shortcut service is not ready) no shortcut
             // renders, so a page of them looks empty although every one would show again.
-            val unconfirmed = rows.filter { it.containerId == HOME && it.shortcutId != null }
+            val unconfirmed = rows.filter { it.isShortcut }
                 .groupBy { it.packageName to it.userSerial }
                 .any { (owner, shortcuts) ->
                     val ids = shortcuts.map { it.shortcutId!! }
@@ -1117,7 +1231,7 @@ class HomeLayoutRepository @Inject constructor(
      */
     suspend fun deleteProfile(profile: Long, removeSwitchTargets: Boolean = false): DeletedProfileRows = db.withTransaction {
         val rows = inHomeProfile(profile) { dao.getAll() }
-        val pinned = rows.filter { it.containerId == HOME && it.isShortcut }
+        val pinned = rows.filter { it.isShortcut }
         val owners = pinned.map { it.packageName to it.userSerial }.toSet()
         val widgets = rows.mapNotNull { it.appWidgetId }.toSet()
         dao.deleteProfile(profile)
@@ -1215,13 +1329,12 @@ class HomeLayoutRepository @Inject constructor(
         val answers = SweepAnswers({ _, _ -> true }, resolver)
         return inEveryProfile {
             tx {
-                val rows = dao.getContainer(HOME)
-                    .filter { it.isShortcut && it.packageName == packageName && it.userSerial == userSerial }
+                val all = dao.getAll()
+                val rows = all.filter { it.isShortcut && it.packageName == packageName && it.userSerial == userSerial }
                 if (rows.isEmpty()) return@tx 0
                 val missing = answers.missingShortcuts(packageName, userSerial, rows.mapNotNull { it.shortcutId }.distinct())
                 val doomed = rows.filter { it.shortcutId in missing }
-                doomed.forEach { dao.deleteById(it.id) }
-                doomed.size
+                deleteAndRepairFolders(all, doomed.mapTo(HashSet()) { it.id })
             }
         }.sum()
     }
@@ -1318,8 +1431,8 @@ class HomeLayoutRepository @Inject constructor(
          *    enabled (renamed, or an in-app icon chooser switched activity-aliases) follows the
          *    package's single launcher activity; with none or several there is no right icon and
          *    the row goes, as in Launcher3. Disabled apps answer [PackageTargets.Unknown] and stay;
-         *  - a pinned shortcut goes only when the system definitively no longer has it; one inside a
-         *    folder always goes (folders render only apps, so it is an invisible extra child);
+         *  - a shortcut on the grid or inside a real home or dock folder stays until confirmed missing;
+         *    a bare dock shortcut or an orphan cannot be shown;
          *  - one row per app per container: an untouched row beats a re-pointed one, then the
          *    lowest id. The same app on home AND inside a folder is legitimate and kept.
          */
@@ -1348,8 +1461,12 @@ class HomeLayoutRepository @Inject constructor(
                 if (only != null) remap[row.id] = only else delete += row.id
             }
             val shortcuts = items.filter { it.isShortcut && it.packageName.isNotEmpty() && it.id !in delete }
-            shortcuts.filter { it.containerId != HOME }.forEach { delete += it.id }
-            shortcuts.filter { it.containerId == HOME }
+            val (valid, invalid) = shortcuts.partition { row ->
+                val parent = byId[row.containerId]
+                row.containerId == HOME || parent?.isFolder == true && (parent.containerId == HOME || parent.containerId == DOCK)
+            }
+            invalid.mapTo(delete) { it.id }
+            valid
                 .groupBy { it.packageName to it.userSerial }
                 .forEach { (owner, rows) ->
                     val ids = rows.mapNotNull { it.shortcutId }.distinct()

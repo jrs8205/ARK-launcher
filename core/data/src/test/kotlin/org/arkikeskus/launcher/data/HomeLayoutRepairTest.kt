@@ -3,6 +3,7 @@ package org.arkikeskus.launcher.data
 import android.os.Process
 import androidx.room.Room
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.arkikeskus.launcher.data.local.HomeItemDao
 import org.arkikeskus.launcher.data.local.HomeItemEntity
@@ -51,6 +52,216 @@ class HomeLayoutRepairTest {
     private suspend fun shortcut(pkg: String, id: String, x: Int, container: Long = HOME) = dao.insert(
         HomeItemEntity(containerId = container, packageName = pkg, shortcutId = id, page = 0, cellX = x, cellY = 0),
     )
+
+    @Test fun folderPinsSurviveUntilTheirLastRowIsRemoved() = runTest {
+        val f = folder(1, "a")
+        val row = shortcut("web", "one", 1, f)
+        shortcut("web", "two", 2, f)
+        val copy = shortcut("web", "one", 2)
+        assertThat(repo.homeShortcutIds("web", 0)).containsExactly("one", "two")
+        assertThat(repo.removeShortcut(copy)!!.shortcutIds).containsExactly("one", "two")
+        assertThat(repo.removeShortcut(row)!!.shortcutIds).containsExactly("two")
+        assertThat(dao.getContainerOrdered(f).map { it.cellX }).containsExactly(0, 1).inOrder()
+    }
+
+    @Test fun appDroppedOnBrowserPageFoldsWithThatRow() = runTest {
+        val web = dao.insert(HomeItemEntity(packageName = "browser", className = "browser.Main", shortcutId = "page",
+            page = 0, cellX = 1, cellY = 0))
+        repo.placeAt(app("browser"), 0, 1, 0, 4, 6, "Mixed", shownShortcutId = web)
+        val target = dao.getAt(HOME, 0, 1, 0)!!
+        assertThat(target.isFolder).isTrue()
+        assertThat(dao.getContainerOrdered(target.id).map { it.id }.first()).isEqualTo(web)
+    }
+
+    @Test fun twoBrowserPagesKeepTheirRowsThroughReorderSortAndPullOut() = runTest {
+        val a = shortcut("browser", "a", 0)
+        val b = shortcut("browser", "b", 1)
+        val copy = shortcut("browser", "a", 2)
+        assertThat(repo.dropOnTile(a, HOME, b, HOME, "Web")).isTrue()
+        val f = dao.getAt(HOME, 0, 1, 0)!!.id
+        assertThat(repo.dropOnTile(copy, HOME, f, HOME, "Web")).isFalse()
+        assertThat(dao.getById(copy)!!.containerId).isEqualTo(HOME)
+        val app = homeApp("browser", 3)
+        assertThat(repo.dropOnTile(app, HOME, f, HOME, "Web")).isTrue()
+        repo.moveWithinFolder(f, a, b)
+        assertThat(dao.getContainerOrdered(f).map { it.id }).containsExactly(a, b, app).inOrder()
+        repo.sortFolderRows(f, listOf(app, b, a))
+        assertThat(dao.getContainerOrdered(f).map { it.id }).containsExactly(app, b, a).inOrder()
+        assertThat(repo.removeFromFolder(a, f, 4, 6)).isTrue()
+        assertThat(dao.getById(a)!!.containerId).isEqualTo(HOME)
+        assertThat(repo.moveOutOfFolderTo(b, f, 0, 0, 2, 4, 6, "Web")).isEqualTo(PlaceResult.Placed)
+        assertThat(dao.getAt(HOME, 0, 1, 0)!!.id).isEqualTo(app)
+        assertThat(dao.getAt(HOME, 0, 0, 2)!!.id).isEqualTo(b)
+    }
+
+    @Test fun aDockFolderKeepsItsLastBrowserPageUntilMovedHome() = runTest {
+        val dock = HomeItemEntity.DOCK
+        val target = dao.insert(HomeItemEntity(containerId = dock, packageName = "browser", className = "Main", page = 0, cellX = 0, cellY = 0))
+        val web = shortcut("browser", "a", 0)
+        assertThat(repo.dropOnTile(web, HOME, target, dock, "Web")).isTrue()
+        val f = dao.getContainerOrdered(dock).single().id
+        assertThat(repo.removeFromFolder(target, f, 4, 6)).isTrue()
+        assertThat(dao.getById(web)!!.containerId).isEqualTo(f)
+        assertThat(repo.moveDockFolderToHome(f, 0, 1, 1)).isTrue()
+        assertThat(dao.getAt(HOME, 0, 1, 1)!!.id).isEqualTo(web)
+    }
+
+    @Test fun aFolderRemovalReportsEachLostPinWithTheCopiesInOtherProfiles() = runTest {
+        val first = folder(0)
+        shortcut("web", "one", 0, first)
+        shortcut("web", "two", 1, first)
+        repo.inProfile(2) {
+            val other = folder(0)
+            shortcut("web", "one", 0, other)
+            dao.insert(HomeItemEntity(containerId = other, packageName = "web", shortcutId = "work", userSerial = 10,
+                page = 0, cellX = 1, cellY = 0))
+        }
+        repo.removeFolder(first, keepShortcutChildren = true)
+        assertThat(dao.getContainerOrdered(first).map { it.shortcutId }).containsExactly("one", "two")
+        val (_, lost) = repo.trackPinRemoval { repo.removeFolder(first) }
+        assertThat(lost.map { it.removedShortcutId }).containsExactly("one", "two")
+        lost.forEach { assertThat(it.shortcutIds).containsExactly("one") }
+        assertThat(repo.homeShortcutIds("web", 10)).containsExactly("work")
+    }
+
+    @Test fun aPageWithAHiddenShortcutChildOnlyGoesAfterConfirmedLoss() = runTest {
+        val f = folder(0)
+        dao.moveById(f, HOME, 1, 0, 0)
+        shortcut("web", "old", 0, f)
+        shortcut("web", "elsewhere", 0)
+        assertThat(repo.removeEmptyPage(1, purge = true)).isFalse()
+        resolver.missing["web"] = setOf("old")
+        val (removed, lost) = repo.trackPinRemoval { repo.removeEmptyPage(1, purge = true) }
+        assertThat(removed).isTrue()
+        assertThat(lost).containsExactly(RemainingPins("web", 0, listOf("elsewhere"), "old"))
+    }
+
+    @Test fun withdrawingOnePagePromotesTheOtherIntoItsHomeFoldersCell() = runTest {
+        val f = folder(2)
+        shortcut("web", "gone", 0, f)
+        val kept = shortcut("web", "kept", 1, f)
+        assertThat(repo.removeMissingShortcuts("web", 0)).isEqualTo(0)
+        resolver.missing["web"] = setOf("gone")
+        assertThat(repo.removeMissingShortcuts("web", 0)).isEqualTo(1)
+        assertThat(dao.getAt(HOME, 0, 2, 0)!!.id).isEqualTo(kept)
+    }
+
+    @Test fun aFolderDropRefusesChangedRowsAndKeepsTheSourceWhenHomeIsFull() = runTest {
+        val f = folder(0)
+        val a = shortcut("browser", "a", 0, f)
+        val b = shortcut("browser", "b", 1, f)
+        assertThat(repo.dropOnTile(a, f, f, HOME, "Web")).isFalse()
+        assertThat(repo.dropOnTile(a, HOME, b, HOME, "Web")).isFalse()
+        for (page in 1 until HomeLayoutRepository.MAX_PAGES) {
+            dao.insert(HomeItemEntity(widgetProvider = "w/W", appWidgetId = page, page = page, cellX = 0, cellY = 0))
+        }
+        assertThat(repo.removeFromFolder(a, f, 1, 1)).isFalse()
+        assertThat(repo.moveOutOfFolderTo(a, f, 1, 0, 0, 1, 1, "Web")).isEqualTo(PlaceResult.HomeFull)
+        assertThat(dao.getContainerOrdered(f).map { it.id }).containsExactly(a, b).inOrder()
+        repo.inProfile(2) { assertThat(repo.dropOnTile(a, f, b, HOME, "Web")).isFalse() }
+    }
+
+    @Test fun anIconArrivingAtAFreeDropCellIsNeverSwappedOrAddedToAFolder() = runTest {
+        val page = shortcut("browser", "page", 0)
+        val f = folder(1, "mail")
+        val child = shortcut("browser", "child", 1, f)
+        val arrived = homeApp("maps", 2)
+        val moved = repo.moveFolder(page, 0, 2, 0)
+        val lifted = repo.moveOutOfFolderTo(child, f, 0, 2, 0, 4, 6, "Web", allowTileDrop = false)
+        assertThat(moved to lifted).isEqualTo(false to PlaceResult.Blocked)
+        assertThat(dao.getAt(HOME, 0, 2, 0)!!.id).isEqualTo(arrived)
+        assertThat(dao.getById(child)!!.containerId).isEqualTo(f)
+        assertThat(dao.getAt(HOME, 0, 0, 0)!!.id).isEqualTo(page)
+    }
+
+    @Test fun droppingOnTheSameAppKeepsTheTileAndRepairsTheFolderOnEitherSurface() = runTest {
+        for (surface in listOf(HomeItemEntity.DOCK, HOME)) {
+            val f = folder(0, "maps", "mail")
+            dao.moveById(f, surface, 0, 0, 0)
+            val (maps, mail) = dao.getContainerOrdered(f)
+            val target = dao.insert(maps.copy(id = 0, containerId = surface, cellX = 1))
+            assertThat(repo.dropOnTile(maps.id, f, target, surface, "Apps")).isTrue()
+            assertThat(dao.getById(maps.id)).isNull()
+            assertThat(dao.getById(f)).isNull()
+            assertThat(dao.getAt(surface, 0, 0, 0)?.id).isEqualTo(mail.id)
+            assertThat(dao.getAt(surface, 0, 1, 0)?.id).isEqualTo(target)
+        }
+    }
+
+    @Test fun droppingOnAnotherTileRepairsAndRenumbersTheSourceOnEitherSurface() = runTest {
+        for (surface in listOf(HomeItemEntity.DOCK, HOME)) {
+            val f = folder(0, "maps", "mail", "clock")
+            dao.moveById(f, surface, 0, 0, 0)
+            val (maps, mail, clock) = dao.getContainerOrdered(f)
+            dao.insert(maps.copy(id = 0, containerId = surface, cellX = 3))
+            val tile = dao.insert(maps.copy(id = 0, packageName = "notes", containerId = surface, cellX = 1))
+            assertThat(repo.dropOnTile(maps.id, f, tile, surface, "Other")).isTrue()
+            val other = dao.getAt(surface, 0, 1, 0)!!
+            assertThat(dao.getContainerOrdered(other.id).map { it.id }).containsExactly(tile, maps.id).inOrder()
+            assertThat(dao.getContainerOrdered(f).map { it.cellX }).containsExactly(0, 1).inOrder()
+            assertThat(repo.dropOnTile(mail.id, f, other.id, surface, "Other")).isTrue()
+            assertThat(dao.getContainerOrdered(other.id).last().id).isEqualTo(mail.id)
+            assertThat(dao.getAt(surface, 0, 0, 0)?.id).isEqualTo(clock.id)
+        }
+    }
+
+    @Test fun aPagePinnedOnlyInADockFolderSurvivesRemovalElsewhere() = runTest {
+        val f = folder(0, "mail")
+        dao.moveById(f, HomeItemEntity.DOCK, 0, 0, 0)
+        val page = shortcut("browser", "kept", 1, f)
+        assertThat(repo.shortcutOwners.first()).containsExactly("browser" to 0L)
+        assertThat(repo.homeShortcutIds("browser", 0)).containsExactly("kept")
+        assertThat(dao.validShortcutRows().map { it.id }).containsExactly(page)
+        val old = shortcut("browser", "gone", 0)
+        val (_, lost) = repo.trackPinRemoval { repo.removeShortcut(old) }
+        assertThat(lost.single().shortcutIds).containsExactly("kept")
+    }
+
+    @Test fun aFolderChildCannotMoveAsAGridRow() = runTest {
+        val f = folder(0, "mail", "maps")
+        val child = dao.getContainerOrdered(f).first()
+        assertThat(repo.moveFolder(child.id, 0, 2, 0)).isFalse()
+        assertThat(dao.getById(child.id)).isEqualTo(child)
+    }
+
+    @Test fun aVanishedSourceCannotCreateADockFolder() = runTest {
+        val dock = HomeItemEntity.DOCK
+        val tile = dao.insert(HomeItemEntity(containerId = dock, packageName = "maps", className = "maps.Main", page = 0, cellX = 0, cellY = 0))
+        assertThat(repo.createDockFolder(app("maps"), app("mail"), HOME, "Apps")).isEqualTo(-1L)
+        assertThat(dao.getContainer(dock).single().id).isEqualTo(tile)
+    }
+
+    @Test fun aChangedShortcutTargetRefusesTheDropFromTheDrawerOrDock() = runTest {
+        val old = shortcut("browser", "old", 0)
+        dao.deleteById(old)
+        val arrived = homeApp("notes", 0)
+        val dock = dao.insert(HomeItemEntity(containerId = HomeItemEntity.DOCK, packageName = "maps", className = "maps.Main", page = 0, cellX = 0, cellY = 0))
+        assertThat(repo.placeAt(app("mail"), 0, 0, 0, 4, 6, "Apps", old)).isEqualTo(PlaceResult.Blocked)
+        assertThat(repo.moveDockAppToHome(app("maps"), 0, 0, 0, 4, 6, "Apps", old)).isEqualTo(PlaceResult.Blocked)
+        assertThat(dao.getAt(HOME, 0, 0, 0)?.id).isEqualTo(arrived)
+        assertThat(dao.getById(dock)?.containerId).isEqualTo(HomeItemEntity.DOCK)
+    }
+
+    @Test fun anUnseenPageSendsAnIncomingAppToAFreeCell() = runTest {
+        val hidden = shortcut("browser", "private", 0)
+        assertThat(repo.placeAt(app("mail"), 0, 0, 0, 4, 6, "Apps")).isEqualTo(PlaceResult.Placed)
+        assertThat(dao.getAt(HOME, 0, 0, 0)?.id).isEqualTo(hidden)
+        assertThat(dao.getAt(HOME, 0, 1, 0)?.packageName).isEqualTo("mail")
+        dao.insert(HomeItemEntity(containerId = HomeItemEntity.DOCK, packageName = "maps", className = "maps.Main", page = 0, cellX = 0, cellY = 0))
+        assertThat(repo.moveDockAppToHome(app("maps"), 0, 0, 0, 4, 6, "Apps")).isEqualTo(PlaceResult.Placed)
+        assertThat(dao.getAt(HOME, 0, 0, 0)?.id).isEqualTo(hidden)
+        assertThat(dao.getAt(HOME, 0, 2, 0)?.packageName).isEqualTo("maps")
+    }
+
+    @Test fun aSweepReleasesThePinsOfMisplacedRowsWhenTheyActuallyGo() = runTest {
+        shortcut("browser", "dock", 0, HomeItemEntity.DOCK)
+        shortcut("browser", "orphan", 0, 999)
+        shortcut("browser", "kept", 0)
+        assertThat(repo.trackPinRemoval { Unit }.second).isEmpty()
+        val (_, lost) = repo.trackPinRemoval { repo.removeStaleAppRows { _, _ -> true } }
+        assertThat(lost.map { it.removedShortcutId }).containsExactly("dock", "orphan")
+        lost.forEach { assertThat(it.shortcutIds).containsExactly("kept") }
+    }
 
     private fun launchable(vararg classes: String) = PackageTargets.Launchable(classes.toList())
 
@@ -214,14 +425,13 @@ class HomeLayoutRepairTest {
     }
 
     @Test
-    fun sweep_deletesShortcutRowsInsideAFolder() = runTest {
-        // Folders render only apps; a shortcut child (an old restore) is an invisible extra child.
+    fun sweep_keepsShortcutRowsInsideAFolder() = runTest {
         val f = folder(0, "a", "b")
-        shortcut("p", "s", x = 2, container = f)
+        val pinned = shortcut("p", "s", x = 2, container = f)
 
         repo.removeStaleAppRows { _, _ -> true }
 
-        assertThat(dao.getContainerOrdered(f).map { it.packageName }).containsExactly("a", "b").inOrder()
+        assertThat(dao.getContainerOrdered(f).last().id).isEqualTo(pinned)
     }
 
     @Test

@@ -45,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.feature.appdrawer.AppDrawerScreen
+import org.arkikeskus.launcher.feature.home.FolderChild
 import org.arkikeskus.launcher.feature.home.FolderIcon
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.feature.home.HomeScreen
@@ -377,7 +378,7 @@ fun LauncherShell(
                         } else if (draggedFolder != null) {
                             FolderIcon(
                                 name = draggedFolder.name,
-                                apps = draggedFolder.apps,
+                                children = draggedFolder.apps.mapIndexed { index, app -> FolderChild.App(index.toLong(), app) },
                                 showLabel = false,
                                 badgeCount = 0,
                                 badgeShowCount = false,

@@ -16,6 +16,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -244,10 +245,15 @@ internal class ProductionWiring(
 
     fun clear(viewModel: HomeViewModel) {
         letThePinLockGo()
+        val lifecycle = viewModel.viewModelScope.coroutineContext[Job]!!
         ViewModelStore().run {
             put("home", viewModel)
             clear()
         }
+        // A committed pin removal finishes its storage work even after the screen closes.
+        // Leave the database open until the model's coroutines have all returned.
+        turnTheMainLooper(5_000) { lifecycle.isCompleted }
+        check(lifecycle.isCompleted) { "Home view model still using the test stores" }
     }
 
     /**

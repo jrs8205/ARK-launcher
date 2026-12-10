@@ -38,7 +38,7 @@ class LiftedFolderImageTest {
 
     private val mail = AppItem("com.mail", "mail.Main", Process.myUserHandle(), 0L, "Mail")
     private val chat = AppItem("com.chat", "chat.Main", Process.myUserHandle(), 0L, "Chat")
-    private val tools = PlacedFolder(id = 7L, name = "Tools", apps = listOf(mail, chat), page = 0, cellX = 0, cellY = 0)
+    private val tools = PlacedFolder(id = 7L, name = "Tools", children = listOf(mail, chat).folderRows(), page = 0, cellX = 0, cellY = 0)
     private val lift = 1.1f
 
     private fun show(showLabel: Boolean) {

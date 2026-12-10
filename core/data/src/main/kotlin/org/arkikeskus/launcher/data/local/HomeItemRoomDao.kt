@@ -6,6 +6,11 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+private const val PINNED_ROW = "shortcutId IS NOT NULL AND (containerId = ${HomeItemEntity.HOME} OR EXISTS (" +
+    "SELECT 1 FROM home_items AS parent WHERE parent.id = home_items.containerId " +
+    "AND parent.homeProfileId = home_items.homeProfileId AND parent.folderName IS NOT NULL " +
+    "AND parent.containerId IN (${HomeItemEntity.HOME}, ${HomeItemEntity.DOCK})))"
+
 /** An app, in one Android user, that has a shortcut pinned on a home screen. */
 data class ShortcutOwner(val packageName: String, val userSerial: Long)
 
@@ -36,7 +41,7 @@ interface HomeItemRoomDao {
 
     @Query(
         "SELECT * FROM home_items WHERE homeProfileId = :profile AND containerId = :containerId " +
-            "AND packageName = :pkg AND className = :cls AND userSerial = :user LIMIT 1",
+            "AND shortcutId IS NULL AND packageName = :pkg AND className = :cls AND userSerial = :user LIMIT 1",
     )
     suspend fun getByKey(profile: Long, containerId: Long, pkg: String, cls: String, user: Long): HomeItemEntity?
 
@@ -54,7 +59,7 @@ interface HomeItemRoomDao {
 
     @Query(
         "DELETE FROM home_items WHERE homeProfileId = :profile AND containerId = :containerId " +
-            "AND packageName = :pkg AND className = :cls AND userSerial = :user",
+            "AND shortcutId IS NULL AND packageName = :pkg AND className = :cls AND userSerial = :user",
     )
     suspend fun deleteByKey(profile: Long, containerId: Long, pkg: String, cls: String, user: Long)
 
@@ -66,7 +71,7 @@ interface HomeItemRoomDao {
 
     @Query(
         "SELECT COUNT(*) FROM home_items WHERE homeProfileId = :profile AND containerId = :containerId " +
-            "AND packageName = :pkg AND className = :cls AND userSerial = :user",
+            "AND shortcutId IS NULL AND packageName = :pkg AND className = :cls AND userSerial = :user",
     )
     suspend fun count(profile: Long, containerId: Long, pkg: String, cls: String, user: Long): Int
 
@@ -131,19 +136,20 @@ interface HomeItemRoomDao {
     @Query("SELECT appWidgetId FROM home_items WHERE appWidgetId IS NOT NULL")
     suspend fun boundWidgetIdsOfEveryProfile(): List<Int>
 
+    @Query("SELECT * FROM home_items WHERE shortcutId IS NOT NULL")
+    suspend fun allShortcutRows(): List<HomeItemEntity>
+
+    /** Rows that currently count towards the system pin sets. */
+    @Query("SELECT * FROM home_items WHERE " + PINNED_ROW)
+    suspend fun validShortcutRows(): List<HomeItemEntity>
+
     /** The pinned shortcuts of a package on the home screens of EVERY profile (the system keeps one
      *  pinned set per package for the launcher, not one per profile). */
-    @Query(
-        "SELECT shortcutId FROM home_items WHERE containerId = ${HomeItemEntity.HOME} AND shortcutId IS NOT NULL " +
-            "AND packageName = :pkg AND userSerial = :user",
-    )
+    @Query("SELECT shortcutId FROM home_items WHERE " + PINNED_ROW + " AND packageName = :pkg AND userSerial = :user")
     suspend fun shortcutIdsOfEveryProfile(pkg: String, user: Long): List<String>
 
-    /** Who has a shortcut pinned on the home screen of ANY profile, followed as the rows change. */
-    @Query(
-        "SELECT DISTINCT packageName, userSerial FROM home_items " +
-            "WHERE containerId = ${HomeItemEntity.HOME} AND shortcutId IS NOT NULL",
-    )
+    /** Packages and Android users whose published shortcuts can affect a home profile. */
+    @Query("SELECT DISTINCT packageName, userSerial FROM home_items WHERE " + PINNED_ROW)
     fun observeShortcutOwnersOfEveryProfile(): Flow<List<ShortcutOwner>>
 
     @Query("SELECT * FROM home_items")

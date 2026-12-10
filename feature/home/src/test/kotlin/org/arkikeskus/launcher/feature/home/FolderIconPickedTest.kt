@@ -45,11 +45,11 @@ class FolderIconPickedTest {
     @After fun resetImageLoader() = SingletonImageLoader.reset()
 
     private fun showFolder() = compose.setContent {
-        FolderIcon(name = "Tools", apps = apps, showLabel = true, badgeCount = 0, badgeShowCount = false, customIcon = icon)
+        FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, badgeCount = 0, badgeShowCount = false, customIcon = icon)
     }
 
     @Test fun withoutAnIconTheFolderPreviewsItsApps() {
-        compose.setContent { FolderIcon(name = "Tools", apps = apps, showLabel = true, badgeCount = 0, badgeShowCount = false) }
+        compose.setContent { FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, badgeCount = 0, badgeShowCount = false) }
 
         compose.onAllNodesWithContentDescription("Mail").assertCountEquals(1)
     }
@@ -98,7 +98,7 @@ class FolderIconPickedTest {
         var epochs by mutableStateOf(IconEpochs())
         compose.setContent {
             CompositionLocalProvider(LocalIconEpochs provides epochs) {
-                FolderIcon(name = "Tools", apps = apps, showLabel = true, badgeCount = 0, badgeShowCount = false, customIcon = icon)
+                FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, badgeCount = 0, badgeShowCount = false, customIcon = icon)
             }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Mail").fetchSemanticsNodes().size == 1 }

@@ -206,6 +206,8 @@ internal fun Workspace(
     onRemoveShortcut: (Long) -> Unit,
     /** A still long-press on a pinned shortcut: edit it (its own icon, issue #23). */
     onEditShortcut: (PlacedShortcut) -> Unit = {},
+    onDropOnTile: suspend (rowId: Long, targetId: Long) -> Boolean = { _, _ -> false },
+    onShortcutToDock: suspend (rowId: Long, target: DockTarget.Onto) -> Boolean = { _, _ -> false },
     onRemoveFolder: (Long) -> Unit = {},
     onCreateFolder: (target: AppItem, dropped: AppItem) -> Unit,
     onAddToFolder: (app: AppItem, folderId: Long) -> Unit,
@@ -377,9 +379,22 @@ internal fun Workspace(
         delay(REMOVED_HIDE_TIMEOUT_MS)
         removedKeys = emptySet()
     }
-    val effectiveApps = remember(placedApps, optimistic, removedKeys) {
+    var pendingTileDrops by remember { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(placedApps, placedShortcuts) {
+        pendingTileDrops = pendingTileDrops.filterTo(mutableSetOf()) { id ->
+            placedApps.any { it.rowId == id } || placedShortcuts.any { it.rowId == id }
+        }
+    }
+    fun dropOnShownTile(id: Long, move: suspend () -> Boolean) {
+        pendingTileDrops = pendingTileDrops + id
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            if (!move()) pendingTileDrops = pendingTileDrops - id
+        }
+    }
+    val effectiveApps = remember(placedApps, optimistic, removedKeys, pendingTileDrops) {
         placedApps
-            .filterNot { it.app.key in removedKeys }
+            .filterNot { it.app.key in removedKeys || it.rowId in pendingTileDrops }
             .map { p ->
                 optimistic[p.app.key]?.let { (pg, x, y) -> p.copy(page = pg, cellX = x, cellY = y) } ?: p
             }
@@ -399,10 +414,10 @@ internal fun Workspace(
             if (f.id == opt.first) f.copy(page = opt.second.first, cellX = opt.second.second, cellY = opt.second.third) else f
         }
     }
-    val effectiveShortcuts = remember(placedShortcuts, localOptimistic) {
+    val effectiveShortcuts = remember(placedShortcuts, localOptimistic, pendingTileDrops) {
         val opt = localOptimistic
-        if (opt == null) placedShortcuts else placedShortcuts.map { s ->
-            if (s.rowId == opt.first) s.copy(page = opt.second.first, cellX = opt.second.second, cellY = opt.second.third) else s
+        placedShortcuts.filterNot { it.rowId in pendingTileDrops }.map { s ->
+            if (opt != null && s.rowId == opt.first) s.copy(page = opt.second.first, cellX = opt.second.second, cellY = opt.second.third) else s
         }
     }
     // Apps + folders + pinned shortcuts together — what's actually on the grid (rendering + occupants).
@@ -412,6 +427,14 @@ internal fun Workspace(
     // The drag gesture's pointerInput block outlives recomposition (its keys don't include the entry
     // list), so it must read the *latest* placements through this state, not a stale closure capture.
     val latestEntries by rememberUpdatedState(effectiveEntries)
+    DisposableEffect(dragController) {
+        dragController.shownShortcutAt = { page, x, y ->
+            (latestEntries.firstOrNull { it.page == page && it.cellX == x && it.cellY == y } as? PlacedShortcut)?.rowId
+        }
+        onDispose { dragController.shownShortcutAt = { _, _, _ -> null } }
+    }
+    val currentDropOnTile by rememberUpdatedState(onDropOnTile)
+    val currentShortcutToDock by rememberUpdatedState(onShortcutToDock)
     // The empty-area detector below is a pointerInput(Unit) that lives as long as the page; read the
     // callbacks through rememberUpdatedState so a recomposition with a new lambda (a changed setting)
     // reaches it instead of the lambda captured at first composition.
@@ -607,6 +630,7 @@ internal fun Workspace(
         // through these — not from the closure the detector was created with: a tap on a shortcut
         // the app had enabled again used to launch it as still disabled.
         val currentEntry by rememberUpdatedState(entry)
+        val currentIconSize by rememberUpdatedState(cellIconSize)
         val currentOnTap by rememberUpdatedState(onTap)
         val currentOnStillPress by rememberUpdatedState(onStillPress)
         val currentOnRemove by rememberUpdatedState(onRemove)
@@ -635,12 +659,9 @@ internal fun Workspace(
                 // lift to light up for it, and the shell still draws nothing for it.
                 val token = Any()
                 val folderId = (currentEntry as? PlacedFolder)?.id
-                val claimed = if (folderId != null) {
-                    val root = dragController.gridBounds.topLeft + Offset(entry.cellX * cellW + holdPos.x, entry.cellY * cellH + holdPos.y)
-                    dragController.startFolder(folderId, DragSource.Home, root, token)
-                } else {
-                    dragController.claim(token)
-                }
+                val root = dragController.gridBounds.topLeft + Offset(entry.cellX * cellW + holdPos.x, entry.cellY * cellH + holdPos.y)
+                val claimed = if (folderId != null) dragController.startFolder(folderId, DragSource.Home, root, token)
+                    else dragController.startShortcut(rowId, DragSource.Home, root, token, currentIconSize)
                 if (!claimed) return@awaitEachGesture
                 draggingLocal = currentEntry
                 localMoving = false
@@ -662,7 +683,7 @@ internal fun Workspace(
                             if (removable) dragController.localDragging = true
                             // A folder's move is "moving" in the controller without leaving its
                             // source: nothing lights up on the grid for it, but the dock can.
-                            if (folderId != null) dragController.beginMove(leftSource = false)
+                            dragController.beginMove(leftSource = folderId == null)
                         }
                         if (!localMoving) return@dragPointer
                         // Publish root coords so the remove zone (a removable entry) and the dock (a
@@ -680,6 +701,9 @@ internal fun Workspace(
                     if (live && localMoving && removable && dragController.isOverRemove(rootPos)) {
                         currentOnRemove()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else if (live && localMoving && folderId == null && dragController.isOverDock(rootPos)) {
+                        val target = dragController.dockTargetAt(rootPos)
+                        if (target is DockTarget.Onto) dropOnShownTile(rowId) { currentShortcutToDock(rowId, target) }
                     } else if (live && localMoving && folderId != null && dragController.isOverDock(rootPos)) {
                         // A folder into the dock, between its tiles, while the dock has room.
                         if (dragController.dockHasSpace) {
@@ -693,10 +717,17 @@ internal fun Workspace(
                         // lands on the page arriving under the finger, not the one leaving.
                         val targetPage = pagerState.targetPage
                         if (targetPage != entry.page || tx != entry.cellX || ty != entry.cellY) {
-                            localOptimistic = rowId to Triple(targetPage, tx, ty)
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            scope.launch {
-                                if (!onMoveFolder(rowId, targetPage, tx, ty)) localOptimistic = null
+                            val tile = latestEntries.firstOrNull { it.page == targetPage && it.cellX == tx && it.cellY == ty }
+                            val targetId = tile?.folderDropTargetId
+                            if (folderId == null && targetId != null) {
+                                localOptimistic = null
+                                dropOnShownTile(rowId) { currentDropOnTile(rowId, targetId) }
+                            } else {
+                                localOptimistic = rowId to Triple(targetPage, tx, ty)
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch {
+                                    if (!onMoveFolder(rowId, targetPage, tx, ty)) localOptimistic = null
+                                }
                             }
                         }
                     } else if (live) {
@@ -1021,7 +1052,7 @@ internal fun Workspace(
                                 // Local relocation (folder or pinned shortcut): a folder may leave for the
                                 // dock, and the cell hint goes while it hovers there, as for an app.
                                 draggingLocal != null && localMoving -> {
-                                    if (draggingLocal is PlacedFolder && dragController.isOverDock(dragController.rootPosition)) null
+                                    if (dragController.isOverDock(dragController.rootPosition)) null
                                     else targetCell
                                 }
                                 // Our own home drag: hide the cell hint while hovering the dock.
@@ -1158,7 +1189,7 @@ internal fun Workspace(
                                             rowId = entry.id,
                                             // Only a folder that shows no apps (all disabled or gone)
                                             // can be dragged to Remove; otherwise it could never go.
-                                            removable = entry.apps.isEmpty(),
+                                            removable = entry.children.isEmpty() && !entry.containsShortcuts,
                                             onTap = { onOpenFolder(entry, iconBounds()) },
                                             onStillPress = { onOpenFolder(entry, iconBounds()) },
                                             onRemove = { onRemoveFolder(entry.id) },
@@ -1168,7 +1199,7 @@ internal fun Workspace(
                                 ) {
                                     FolderIcon(
                                         name = entry.name,
-                                        apps = entry.apps,
+                                        children = entry.children,
                                         showLabel = showLabels,
                                         showName = showFolderNames,
                                         badgeCount = folderBadge,
@@ -1383,6 +1414,10 @@ internal fun Workspace(
                                                                     removedKeys = removedKeys + d.app.key
                                                                     onAddToFolder(d.app, occupant.id)
                                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                }
+                                                                is PlacedShortcut -> {
+                                                                    val rowId = currentPlaced.rowId
+                                                                    dropOnShownTile(rowId) { currentDropOnTile(rowId, occupant.rowId) }
                                                                 }
                                                                 // Free cell → move (optimistic; roll back if rejected).
                                                                 else -> {
@@ -1807,47 +1842,7 @@ internal fun Workspace(
         WidgetDragLayer(widgetDragController, dragController, cellW, cellH) { type, layer ->
             drawBuiltin(type, layer, cellIconSize)
         }
-        // The floating dragged *app icon* is drawn by LauncherShell (above the workspace, dock and the
-        // drawer) so it can travel across surfaces. A dragged folder/shortcut never leaves the grid, so
-        // its floating preview is drawn here locally, following the finger ([localDragPos], grid coords).
-        // A folder's copy is the host's (HomeScreen draws it above the dock too, where this one would
-        // be covered right at the drop zone); a shortcut never leaves the grid, so its copy stays here.
-        val dl = draggingLocal?.takeUnless { it is PlacedFolder }
-        if (dl != null && localMoving) {
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            (localDragPos.x - cellW / 2f).roundToInt(),
-                            (localDragPos.y - cellH / 2f).roundToInt(),
-                        )
-                    }
-                    .size(with(density) { cellW.toDp() }, with(density) { cellH.toDp() })
-                    .graphicsLayer {
-                        alpha = 0.92f
-                        scaleX = 1.1f
-                        scaleY = 1.1f
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                when (dl) {
-                    is PlacedFolder -> FolderIcon(
-                        name = dl.name,
-                        apps = dl.apps,
-                        showLabel = showLabels,
-                        showName = showFolderNames,
-                        badgeCount = dl.apps.sumOf { badges[it.badgeKey] ?: 0 },
-                        badgeShowCount = badgeShowCount,
-                        badgeScale = badgeScale,
-                        labelColor = labelColor,
-                        size = cellIconSize,
-                        customIcon = dl.icon,
-                    )
-                    is PlacedShortcut -> ShortcutIconContent(dl, showLabels, labelColor, cellIconSize)
-                    else -> Unit
-                }
-            }
-        }
+
     }
 }
 
@@ -2091,6 +2086,7 @@ internal fun ShortcutIconContent(
     showLabel: Boolean,
     labelColor: Color = Color.White,
     iconSize: Dp = 52.dp,
+    labelLines: Int? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         val icon = shortcut.icon
@@ -2120,7 +2116,10 @@ internal fun ShortcutIconContent(
         } else {
             pinnedIcon()
         }
-        if (showLabel) AppLabel(shortcut.label, labelColor, reserveLines = true)
+        if (showLabel) {
+            if (labelLines == null) AppLabel(shortcut.label, labelColor, reserveLines = true)
+            else AppLabel(shortcut.label, labelColor, maxLines = labelLines, reserveLines = true)
+        }
     }
 }
 
@@ -2296,7 +2295,7 @@ private val HomeEntry.rowIdOrNull: Long?
         is PlacedBuiltin -> rowId
     }
 
-/** A stable composition key per home item. Apps have no row id here; their app key is unique on home. */
+/** A stable composition key per home item. An app key is unique on the home grid. */
 private fun homeEntryKey(entry: HomeEntry): String = when (entry) {
     is PlacedApp -> "app:${entry.app.key}"
     is PlacedFolder -> "folder:${entry.id}"

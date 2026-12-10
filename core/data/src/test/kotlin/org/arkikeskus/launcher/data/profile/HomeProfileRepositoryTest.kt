@@ -824,12 +824,16 @@ class HomeProfileRepositoryTest {
     @Test fun aDeletedProfilesShortcutLosesItsOwnIconUnlessAnotherProfileStillHasTheShortcut() = runTest {
         val work = created("Work", copyCurrent = false)
         inHomeProfile(work.id) {
-            dao.insert(shortcut("com.mail", "inbox", 0))
-            dao.insert(shortcut("com.chat", "team", 1))
+            val folder = dao.insert(HomeItemEntity(folderName = "Work", page = 0, cellX = 0, cellY = 0))
+            dao.insert(shortcut("com.mail", "inbox", 0).copy(containerId = folder))
+            dao.insert(shortcut("com.chat", "team", 1).copy(containerId = folder))
+            dao.insert(shortcut("com.web", "orphan", 0).copy(containerId = 999))
         }
-        dao.insert(shortcut("com.chat", "team", 0))
+        val homeFolder = dao.insert(HomeItemEntity(folderName = "Home", page = 0, cellX = 0, cellY = 0))
+        dao.insert(shortcut("com.chat", "team", 0).copy(containerId = homeFolder))
         val onlyThere = org.arkikeskus.launcher.data.ShortcutIconKey.of("com.mail", "inbox", 0)
         val inBoth = org.arkikeskus.launcher.data.ShortcutIconKey.of("com.chat", "team", 0)
+        settings.setShortcutIcon(org.arkikeskus.launcher.data.ShortcutIconKey.of("com.web", "orphan", 0), CustomIcon.FromPack("com.pack", "page"))
         settings.setShortcutIcon(onlyThere, CustomIcon.FromPack("com.pack", "letter"))
         settings.setShortcutIcon(inBoth, CustomIcon.FromPack("com.pack", "people"))
 

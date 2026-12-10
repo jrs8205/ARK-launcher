@@ -4,9 +4,13 @@ import android.app.Application
 import android.os.Looper
 import android.os.Process
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.arkikeskus.launcher.data.ShortcutIconKey
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.model.AppItem
+import org.arkikeskus.launcher.model.CustomIcon
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,8 +88,40 @@ class HomeViewModelFolderListTest {
         }
     }
 
+    @Test fun theFolderResolvesBothWebPagesWithThePickedIconAndSortsTheirLabels() {
+        installAll()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        var model: HomeViewModel? = null
+        try {
+            wiring.allowShortcutQueries()
+            wiring.publishShortcut("Banana")
+            wiring.publishShortcut("Apricot")
+            whileTheMainLooperTurns {
+                val folder = wiring.folderOf(mango)
+                val page = HomeItemEntity(containerId = folder, packageName = context.packageName, shortcutId = "Banana",
+                    page = 0, cellX = 1, cellY = 0)
+                val banana = wiring.dao.insert(page)
+                val apricot = wiring.dao.insert(page.copy(shortcutId = "Apricot", cellX = 2))
+                val icon = CustomIcon.FromPack("pack", "fruit")
+                wiring.settingsRepository.setShortcutIcon(ShortcutIconKey.of(context.packageName, "Banana", 0), icon)
+                val vm = wiring.homeViewModel()
+                model = vm
+                val frame = vm.uiState.first { it.loaded && it.entries.any { e -> e is PlacedFolder } }
+                val children = frame.entries.filterIsInstance<PlacedFolder>().single().children
+                assertThat((children.first() as FolderChild.App).app.key).isEqualTo(mango.key)
+                assertThat(children.drop(1).map { it.label }).containsExactly("Banana", "Apricot").inOrder()
+                assertThat((children[1] as FolderChild.Shortcut).shortcut.customIcon).isEqualTo(icon)
+                vm.sortFolderByName(folder, 1).join()
+                assertThat(wiring.dao.getContainerOrdered(folder).take(2).map { it.id }).containsExactly(apricot, banana).inOrder()
+            }
+        } finally {
+            model?.let(wiring::clear)
+            wiring.close()
+        }
+    }
+
     @Test fun theAppsOfferedForAFolderAreTheOnesItDoesNotHoldByName() {
-        val folder = PlacedFolder(id = 1, name = "Fruit", apps = listOf(mango, zeta), page = 0, cellX = 0, cellY = 0)
+        val folder = PlacedFolder(id = 1, name = "Fruit", children = listOf(mango, zeta).folderRows(), page = 0, cellX = 0, cellY = 0)
 
         val offered = folderCandidates(listOf(zeta, mango, berry, apple), folder)
 

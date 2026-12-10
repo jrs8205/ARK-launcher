@@ -6,14 +6,31 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.Process
+import android.os.UserHandle
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowToast
+
+@Implements(LauncherApps::class)
+class ReportedPins {
+    companion object { var requested = emptyList<String>() }
+
+    @Implementation
+    fun getShortcuts(query: LauncherApps.ShortcutQuery, user: UserHandle): List<ShortcutInfo> = listOf(
+        ShortcutInfo.Builder(RuntimeEnvironment.getApplication(), "system").setShortLabel("System").build(),
+    )
+
+    @Implementation
+    fun pinShortcuts(pkg: String, ids: List<String>, user: UserHandle) { requested = ids.toList() }
+}
 
 /** A shortcut pinned on home: what it resolves to, and what tapping it does when it can't start. */
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +73,14 @@ class PinnedShortcutTest {
 
         assertThat(resolved?.label).isEqualTo("Chat with Mia")
         assertThat(resolved?.enabled).isTrue()
+    }
+
+    @Config(shadows = [ReportedPins::class])
+    @Test fun pinningAddsToTheSystemListAndThePagesHeldInFolders() = runTest {
+        ReportedPins.requested = emptyList()
+        val item = AppShortcuts.Item(context.packageName, "new", Process.myUserHandle(), 0, "New", "New", null)
+        assertThat(AppShortcuts.pin(context, item, listOf("folder", "system"))).isTrue()
+        assertThat(ReportedPins.requested).containsExactly("new", "system", "folder")
     }
 
     private val unavailable get() = context.getString(R.string.shortcut_unavailable)

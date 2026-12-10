@@ -30,7 +30,7 @@ class FolderIconNameTest {
 
     @Test fun aHiddenNameLeavesTheTileWithoutItsLabel() {
         compose.setContent {
-            FolderIcon(name = "Tools", apps = apps, showLabel = true, showName = false, badgeCount = 0, badgeShowCount = false)
+            FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, showName = false, badgeCount = 0, badgeShowCount = false)
         }
 
         compose.onNodeWithText("Tools").assertDoesNotExist()
@@ -40,7 +40,7 @@ class FolderIconNameTest {
     /** Only the visible text goes: TalkBack still gets the folder's name from the tile. */
     @Test fun aHiddenNameStaysInTheTilesDescription() {
         compose.setContent {
-            FolderIcon(name = "Tools", apps = apps, showLabel = true, showName = false, badgeCount = 0, badgeShowCount = false)
+            FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, showName = false, badgeCount = 0, badgeShowCount = false)
         }
 
         compose.onNodeWithContentDescription("Tools").assertExists()
@@ -49,7 +49,7 @@ class FolderIconNameTest {
     /** With the label on screen the name is read from it, not a second time from a description. */
     @Test fun aShownNameIsNotRepeatedAsADescription() {
         compose.setContent {
-            FolderIcon(name = "Tools", apps = apps, showLabel = true, showName = true, badgeCount = 0, badgeShowCount = false)
+            FolderIcon(name = "Tools", children = apps.folderRows(), showLabel = true, showName = true, badgeCount = 0, badgeShowCount = false)
         }
 
         compose.onNodeWithText("Tools").assertExists()
@@ -58,7 +58,7 @@ class FolderIconNameTest {
 
     @Test fun theWorkspacePassesTheSettingToItsFolders() {
         val drag = HomeDragController()
-        val folder = PlacedFolder(id = 7, name = "Tools", apps = apps, page = 0, cellX = 0, cellY = 0)
+        val folder = PlacedFolder(id = 7, name = "Tools", children = apps.folderRows(), page = 0, cellX = 0, cellY = 0)
         compose.setContent {
             Workspace(
                 pageCount = 1,

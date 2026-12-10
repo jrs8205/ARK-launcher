@@ -5,9 +5,14 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.os.Looper
 import android.os.Process
+import android.os.UserHandle
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.arkikeskus.launcher.data.ShortcutPinLock
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.DOCK
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.HOME
@@ -17,6 +22,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLauncherApps
 
 /**
  * An uninstall's home-row cleanup. The removal reaches the ViewModel through a pool that also keeps
@@ -42,6 +50,53 @@ class HomeViewModelPackageRemovalTest {
 
     private fun installed(packageName: String) {
         launcherApps.addApplicationInfo(Process.myUserHandle(), packageName, ApplicationInfo().also { it.packageName = packageName })
+    }
+
+    @Config(shadows = [ObservedInstallChecks::class])
+    @Test fun anUninstallChecksThePackageWhileAnotherPinHoldsTheLock() = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        val vm = wiring.homeViewModel()
+        try {
+            wiring.homeRow("com.gone")
+            whileTheMainLooperTurns {
+                ShortcutPinLock.withLock {
+                    ObservedInstallChecks.count.set(0)
+                    launcherApps.notifyPackageRemoved("com.gone")
+                    withTimeout(2_000) {
+                        while (ObservedInstallChecks.count.get() == 0) delay(10)
+                    }
+                    assertThat(wiring.dao.getContainer(HOME)).hasSize(1)
+                }
+            }
+            awaitUntil("the removal after the pin") { wiring.dao.getContainer(HOME).isEmpty() }
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
+    @Config(shadows = [ObservedInstallChecks::class])
+    @Test fun aPinThatFinishesWhileTheUninstallWaitsSurvivesReinstallation() = runTest {
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
+        val vm = wiring.homeViewModel()
+        try {
+            whileTheMainLooperTurns {
+                ShortcutPinLock.withLock {
+                    ObservedInstallChecks.count.set(0)
+                    launcherApps.notifyPackageRemoved("com.gone")
+                    withTimeout(2_000) {
+                        while (ObservedInstallChecks.count.get() == 0) delay(10)
+                    }
+                    installed("com.gone")
+                    wiring.homeRow("com.gone")
+                }
+            }
+            awaitUntil("a fresh install check after the pin") { ObservedInstallChecks.count.get() >= 2 }
+            assertThat(wiring.dao.getContainer(HOME).map { it.packageName }).containsExactly("com.gone")
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
     }
 
     @Test fun aRemovalHandledAfterTheAppCameBackKeepsItsRows() = runTest {
@@ -133,6 +188,20 @@ class HomeViewModelPackageRemovalTest {
             check(System.currentTimeMillis() < deadline) { "Timed out waiting for $what" }
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
+        }
+    }
+}
+
+@Implements(LauncherApps::class)
+class ObservedInstallChecks : ShadowLauncherApps() {
+    companion object { val count = AtomicInteger() }
+
+    @Implementation
+    override fun getApplicationInfo(pkg: String, flags: Int, user: UserHandle): ApplicationInfo {
+        return try {
+            super.getApplicationInfo(pkg, flags, user)
+        } finally {
+            if (pkg == "com.gone" && flags == 0) count.incrementAndGet()
         }
     }
 }
