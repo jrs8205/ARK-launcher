@@ -235,14 +235,13 @@ class FirstStartSeedTest {
     private fun firstStartAfterWriteFailure(existingLayout: Boolean) = runTest {
         installFakeApp(context, "com.mail", "Mail")
         isTheDefaultSettingsApp("com.mail")
-        val wiring = ProductionWiring(context, this)
+        val wiring = ProductionWiring(context, this, inMemorySettings = true)
         try {
-            // Open the real preferences file, then make its atomic replacement fail.
             wiring.settingsRepository.setBaseColour("blue")
             if (existingLayout) wiring.homeLayoutRepository.addBuiltin(HomeItemEntity.BUILTIN_SMARTSPACE, 1, 1, 4, 6)
             val before = wiring.rowsOfProfile(1)
-            val scratch = java.io.File(wiring.settingsOnDisk.path + ".tmp")
-            check(scratch.mkdir())
+            val writeFailure = IOException("settings rename refused")
+            wiring.beforeSettingsFileWrite = { throw writeFailure }
             val blocked = wiring.firstStartHomeViewModel()
             try {
                 whileTheMainLooperTurns { blocked.uiState.first { it.loaded } }
@@ -251,13 +250,14 @@ class FirstStartSeedTest {
                 }
                 val refused = checkNotNull(firstStartFailure())
                 assertThat(stopped.cause).isSameInstanceAs(refused)
+                assertThat(refused).isSameInstanceAs(writeFailure)
                 acknowledgedFailure = refused
                 assertThat(wiring.settingsRepository.firstRunFreshOnce()).isNull()
                 assertThat(wiring.rowsOfProfile(1)).isEqualTo(before)
             } finally {
                 wiring.clear(blocked)
             }
-            if (scratch.exists()) check(scratch.delete())
+            wiring.beforeSettingsFileWrite = null
             val next = wiring.firstStartHomeViewModel()
             try {
                 if (existingLayout) {
