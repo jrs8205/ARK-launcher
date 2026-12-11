@@ -63,6 +63,30 @@ class ShellWallpaperTest {
     private val folder = PlacedFolder(12, "Wallpaper check", emptyList(), 0, 0, 0)
     private val primary = 0xfffafafa.toInt()
 
+    @Test fun theDrawerKeepsItsDockIdsAcrossBadgeAndLabelUpdates() {
+        val tile = org.arkikeskus.launcher.feature.home.DockFolder(folder)
+        val frame = androidx.compose.runtime.mutableStateOf(HomeUiState(loaded = true, dockEntries = listOf(tile)))
+        var ids: List<Long>? = null
+        compose.runOnUiThread {
+            compose.activity.setContent { ids = rememberDrawnDockIds(frame.value, 1) }
+        }
+        compose.waitForIdle()
+        val initial = ids
+        assertThat(initial).containsExactly(12L)
+        compose.runOnIdle { frame.value = frame.value.copy(badges = mapOf("mail" to 2)) }
+        compose.runOnIdle { assertThat(ids).isSameInstanceAs(initial) }
+        compose.runOnIdle {
+            frame.value = frame.value.copy(dockEntries = listOf(tile.copy(folder = folder.copy(name = "Renamed"))))
+        }
+        compose.runOnIdle { assertThat(ids).isSameInstanceAs(initial) }
+        compose.runOnIdle { frame.value = frame.value.copy(dockEntries = emptyList()) }
+        compose.runOnIdle { assertThat(ids).isEmpty() }
+        compose.runOnIdle { frame.value = frame.value.copy(homeProfileId = 2) }
+        compose.runOnIdle { assertThat(ids).isNull() }
+        compose.runOnIdle { frame.value = HomeUiState(loaded = false, homeProfileId = 1) }
+        compose.runOnIdle { assertThat(ids).isNull() }
+    }
+
     private fun showHome() {
         val settings = LauncherSettings(automaticHomeLabels = true, defaultReminderDismissed = true)
         val frame = HomeUiState(settings = settings, loaded = true, homeProfileId = 1, entries = listOf(folder))

@@ -350,34 +350,32 @@ private fun HomeScreenOfProfile(
     // Page the workspace should show after a page was added or removed from the empty-area menu.
     val pageRequests = remember { MutableSharedFlow<Int>(extraBufferCapacity = 1) }
     val defaultFolderName = stringResource(UiR.string.folder_default_name)
-    /** An app dropped on the dock from [source]: onto a tile it folds with that app or joins that
-     *  folder; between tiles it takes the slot. Read from the state as it is NOW — the surfaces'
-     *  gesture detectors hold this lambda across recompositions — and only while that state is this
-     *  screen's profile's: the tile under the finger is looked up in it. */
+    val drawn by rememberUpdatedState(uiState)
+
     fun dropOnDock(app: AppItem, target: DockTarget, source: DragSource) {
-        val now = viewModel.uiState.value
-        if (now.homeProfileId != profile) return
-        val entries = now.dockEntries
+        if (drawn.homeProfileId != profile) return
         val from = viewModel.dockDropContainer(source, openFolderId)
-        val onto = (target as? DockTarget.Onto)?.let { entries.getOrNull(it.index) }
-        when (onto) {
-            is DockApp -> viewModel.createDockFolder(onto.app, app, from, defaultFolderName, profile)
-            is DockFolder -> viewModel.addToDockFolder(app, onto.folder.id, from, profile)
-            null -> {
-                val index = when (target) {
-                    is DockTarget.Between -> target.index
-                    is DockTarget.Onto -> target.index
-                }
-                when (source) {
-                    DragSource.Home -> viewModel.moveToDock(app, index, profile)
-                    DragSource.Folder -> openFolderId?.let { viewModel.moveFolderAppToDock(app, it, index, profile) }
-                    DragSource.Drawer, DragSource.Dock -> viewModel.addToDockAt(app, index, profile)
-                }
+        when (target) {
+            is DockTarget.Onto -> drawn.dockEntries.getOrNull(target.index)?.let {
+                viewModel.dropAppOnDockTile(app, from, it.rowId, defaultFolderName, profile)
+            }
+            is DockTarget.Between -> when (source) {
+                DragSource.Home -> viewModel.moveToDock(app, target.index, drawn.drawnDockIds, profile)
+                DragSource.Folder -> openFolderId?.let { viewModel.moveFolderAppToDock(app, it, target.index, drawn.drawnDockIds, profile) }
+                DragSource.Drawer, DragSource.Dock -> viewModel.addToDockAt(app, target.index, drawn.drawnDockIds, profile)
             }
         }
     }
 
-    fun dockTileId(target: DockTarget.Onto): Long? = uiState.dockEntries.getOrNull(target.index)?.rowId
+    suspend fun dropShortcutOnDock(row: Long, from: Long, target: DockTarget): Boolean {
+        if (drawn.homeProfileId != profile) return false
+        return when (target) {
+            is DockTarget.Onto -> drawn.dockEntries.getOrNull(target.index)?.let {
+                viewModel.dropOnTile(row, from, it.rowId, HomeItemEntity.DOCK, defaultFolderName, profile).await()
+            } ?: false
+            is DockTarget.Between -> viewModel.moveShortcutToDock(row, from, target.index, drawn.drawnDockIds, profile).await()
+        }
+    }
 
     val widgetHost = LocalAppWidgetHost.current
     val widgetConfigLauncher = LocalWidgetConfigLauncher.current
@@ -649,10 +647,30 @@ private fun HomeScreenOfProfile(
     // The shell outlives the home it shares this controller with. A lifted item and its drop
     // zones belong to the departing home, including the interval before the next layout is ready.
     DisposableEffect(dragController) {
+        dragController.dockTileAccepts = { index ->
+            val tile = drawn.dockEntries.getOrNull(index)
+            val shortcutId = dragController.draggedShortcutId
+            val folder = openFolderId
+            when {
+                tile == null -> false
+                dragController.source == DragSource.Folder && tile.rowId == folder -> false
+                shortcutId != null -> {
+                    val shortcut = drawn.shortcutByRow(shortcutId)
+                    shortcut != null && when (tile) {
+                        is DockShortcut -> tile.shortcut.iconKey != shortcut.iconKey
+                        is DockFolder -> tile.folder.children.none { it is FolderChild.Shortcut && it.shortcut.iconKey == shortcut.iconKey }
+                        is DockApp -> true
+                    }
+                }
+                tile is DockApp -> tile.app.key != dragController.draggedApp?.key || dragController.source == DragSource.Folder
+                else -> true
+            }
+        }
         onDispose {
             dragController.cancel()
             dragController.gridBounds = Rect.Zero
             dragController.removeBounds = Rect.Zero
+            dragController.dockTileAccepts = { false }
             dragController.dockHasSpace = false
         }
     }
@@ -761,7 +779,7 @@ private fun HomeScreenOfProfile(
                 // Left-edge action: a right-drag on the leftmost page launches the configured app.
                 leftEdgeEnabled = leftSwipeAvailable && !showOnboarding && openFolderId == null,
                 atLeftEdge = { dragController.currentPage == 0 },
-                onLeftEdgeAction = viewModel::onLeftSwipe,
+                onLeftEdgeAction = { viewModel.onLeftSwipe(launchApp) },
                 // Issue #17 (opt-in): a swipe up from a home folder icon opens the folder's first app.
                 folderSwipeOpensFirstApp = settings.folderSwipeOpensFirstApp && !showOnboarding && openFolderId == null,
                 onFolderSwipeUp = { id ->
@@ -868,7 +886,7 @@ private fun HomeScreenOfProfile(
                 onMove = { app, page, cellX, cellY -> viewModel.moveItem(app, page, cellX, cellY, profile) },
                 onMoveFolder = { folderId, page, cellX, cellY -> viewModel.moveFolder(folderId, page, cellX, cellY, profile) },
                 onDropOnDock = { app, target -> dropOnDock(app, target, DragSource.Home) },
-                onMoveFolderToDock = { folderId, index -> viewModel.moveFolderToDock(folderId, index, profile) },
+                onMoveFolderToDock = { folderId, index -> viewModel.moveFolderToDock(folderId, index, drawn.drawnDockIds, profile) },
                 // An icon dragged to the remove area: for this screen's profile, the one the drag began on.
                 onRemoveFromHome = { viewModel.removeFromHome(it, profile) },
                 onOpenFolder = { folder, bounds ->
@@ -879,9 +897,7 @@ private fun HomeScreenOfProfile(
                 onRemoveShortcut = { viewModel.removeShortcut(it, profile) },
                 onEditShortcut = { editingShortcut = it },
                 onDropOnTile = { row, target -> viewModel.dropOnTile(row, HomeItemEntity.HOME, target, HomeItemEntity.HOME, defaultFolderName, profile).await() },
-                onShortcutToDock = { row, target ->
-                    dockTileId(target)?.let { viewModel.dropOnTile(row, HomeItemEntity.HOME, it, HomeItemEntity.DOCK, defaultFolderName, profile).await() } ?: false
-                },
+                onShortcutToDock = { row, target -> dropShortcutOnDock(row, HomeItemEntity.HOME, target) },
                 onRemoveFolder = { viewModel.removeFolder(it, profile) },
                 onCreateFolder = { target, dropped -> viewModel.createFolder(target, dropped, defaultFolderName, profile) },
                 onAddToFolder = { app, folderId -> viewModel.addToFolder(app, folderId, profile) },
@@ -957,6 +973,14 @@ private fun HomeScreenOfProfile(
                     locked = settings.desktopLocked,
                     dragController = dragController,
                     onAppClick = launchApp,
+                    onShortcutClick = viewModel::launchShortcut,
+                    onEditShortcut = { editingShortcut = it },
+                    onRemoveShortcut = { viewModel.removeFolderShortcut(it, HomeItemEntity.DOCK, profile) },
+                    onShortcutDropOnTile = { row, target -> widgetScope.launch { dropShortcutOnDock(row, HomeItemEntity.DOCK, target) } },
+                    onMoveShortcutToHome = { row, page, x, y ->
+                        val target = drawn.entries.find { it.page == page && it.cellX == x && it.cellY == y }?.folderDropTargetId
+                        viewModel.moveDockShortcutToHome(row, page, x, y, target, defaultFolderName, profile)
+                    },
                     onReorder = { viewModel.reorderDock(it, profile) },
                     onMoveToHome = { app, page, cellX, cellY -> viewModel.moveToHome(app, page, cellX, cellY, defaultFolderName, dragController.shownShortcutAt(page, cellX, cellY), profile) },
                     onRemoveFromDock = { viewModel.removeFromDock(it, profile) },
@@ -1046,11 +1070,12 @@ private fun HomeScreenOfProfile(
                     else viewModel.moveOutOfFolder(child.rowId, openFolder.id, page, cx, cy, defaultFolderName, profile)
                 },
                 onDropOnDock = { child, target ->
-                    if (target is DockTarget.Onto) dockTileId(target)?.let {
-                        viewModel.dropOnTile(child.rowId, openFolder.id, it, HomeItemEntity.DOCK, defaultFolderName, profile)
-                    }
-                    else if (child is FolderChild.App && target is DockTarget.Between) {
-                        viewModel.moveFolderAppToDock(child.rowId, openFolder.id, target.index, profile)
+                    when {
+                        child is FolderChild.Shortcut -> widgetScope.launch { dropShortcutOnDock(child.rowId, openFolder.id, target) }
+                        target is DockTarget.Onto -> drawn.dockEntries.getOrNull(target.index)?.let {
+                            viewModel.dropOnTile(child.rowId, openFolder.id, it.rowId, HomeItemEntity.DOCK, defaultFolderName, profile)
+                        }
+                        target is DockTarget.Between -> viewModel.moveFolderAppToDock(child.rowId, openFolder.id, target.index, drawn.drawnDockIds, profile)
                     }
                 },
                 onDropOnRemove = { child ->
@@ -1082,11 +1107,8 @@ private fun HomeScreenOfProfile(
         val liftedPageId = dragController.draggedShortcutId
         if (liftedPageId != null && dragController.moving) {
             val fromGrid = dragController.source == DragSource.Home
-            val page = if (fromGrid) {
-                uiState.entries.filterIsInstance<PlacedShortcut>().find { it.rowId == liftedPageId }
-            } else {
-                (openFolder?.children?.find { it.rowId == liftedPageId } as? FolderChild.Shortcut)?.shortcut
-            }
+            val fromDock = dragController.source == DragSource.Dock
+            val page = drawn.shortcutByRow(liftedPageId)
             if (page != null) {
                 val iconSize = dragController.shortcutIconSize
                 val width = if (fromGrid) with(LocalDensity.current) { (homeWidthPx / settings.homeColumns.coerceAtLeast(1)).toDp() } else iconSize
@@ -1100,7 +1122,9 @@ private fun HomeScreenOfProfile(
                         .alpha(LIFTED_HOME_ALPHA),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    WallpaperLabels(gridInk, auto) { ShortcutIconContent(page, fromGrid && settings.showHomeLabels, gridInk, iconSize) }
+                    val ink = if (fromDock) dockInk else gridInk
+                    val showName = fromGrid && settings.showHomeLabels || fromDock && settings.showDockLabels
+                    WallpaperLabels(ink, auto) { ShortcutIconContent(page, showName, ink, iconSize, if (fromDock) 1 else null) }
                 }
             }
         }

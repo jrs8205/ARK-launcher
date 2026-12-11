@@ -166,6 +166,19 @@ object AppShortcuts {
         Unit
     }
 
+    /** Looks up the same shortcut home would show, without loading its picture. */
+    fun find(context: Context, packageName: String, shortcutId: String, userSerial: Long): ShortcutInfo? {
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return null
+        val user = userForSerial(context, userSerial) ?: return null
+        return runCatching {
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(packageName)
+                .setShortcutIds(listOf(shortcutId))
+                .setQueryFlags(ALL_FLAGS)
+            launcherApps.getShortcuts(query, user)?.firstOrNull()
+        }.getOrNull()
+    }
+
     /** Resolves a pinned shortcut's current label, icon (rasterized, in the icon [shape] the user picked)
      *  and state — the app can disable a pinned shortcut, which then stays pinned with its reason. Null if
      *  it no longer exists. */
@@ -177,14 +190,8 @@ object AppShortcuts {
         shape: IconShape = IconShape.SYSTEM,
     ): Resolved? {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return null
-        val user = userForSerial(context, userSerial) ?: return null
+        val info = find(context, packageName, shortcutId, userSerial) ?: return null
         return runCatching {
-            val query = LauncherApps.ShortcutQuery()
-                .setPackage(packageName)
-                .setShortcutIds(listOf(shortcutId))
-                .setQueryFlags(ALL_FLAGS)
-            val info = launcherApps.getShortcuts(query, user).orEmpty().firstOrNull()
-                ?: return@runCatching null
             val label = (info.longLabel ?: info.shortLabel)?.toString() ?: shortcutId
             val density = context.resources.displayMetrics.densityDpi
             // A failed icon load must not hide the shortcut: it would leave an empty but occupied cell.

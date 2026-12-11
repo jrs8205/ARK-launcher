@@ -141,6 +141,11 @@ class DockFolderTest {
         assertThat(drag.dockTargetAt(drag.dockSlots.last().center)).isEqualTo(DockTarget.Onto(1))
         assertThat(drag.dockAccepts(drag.dockSlots.last().center)).isTrue()
         drag.cancel()
+        assertThat(drag.startShortcut(71, DragSource.Home, Offset.Zero, Any(), 48.dp)).isTrue()
+        assertThat(drag.dockAccepts(middle)).isFalse()
+        drag.dockHasSpace = true
+        assertThat(drag.dockAccepts(middle)).isTrue()
+        drag.cancel()
         entries.value = emptyList()
         compose.waitForIdle()
         assertThat(drag.dockSlots).isEmpty()

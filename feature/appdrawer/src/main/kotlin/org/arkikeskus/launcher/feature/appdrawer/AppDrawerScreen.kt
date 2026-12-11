@@ -40,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
 import org.arkikeskus.launcher.ui.component.DrawerWallpaperPicture
 import org.arkikeskus.launcher.data.DrawerWallpaper
@@ -79,6 +80,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -192,9 +194,13 @@ fun AppDrawerScreen(
     /** The popup's Widgets row: the home screen shows the app's widgets (the drawer closes first). */
     onShowWidgets: ((AppItem) -> Unit)? = null,
     shownHomeProfile: Long? = null,
+    shownDockIds: List<Long>? = null,
     viewModel: AppDrawerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel, shownHomeProfile, shownDockIds) {
+        shownHomeProfile?.let { viewModel.setDrawnDock(it, shownDockIds) }
+    }
     val profileMatches = shownHomeProfile == null || uiState.homeProfileId == shownHomeProfile
     val canInteract = drawerOpen && profileMatches
     val context = LocalContext.current
@@ -379,7 +385,7 @@ fun AppDrawerScreen(
         onDropFolderOnHome = { folder, page, cellX, cellY ->
             viewModel.addFolderToHomeAt(folder, page, cellX, cellY, uiState.homeProfileId, dragController.shownShortcutAt(page, cellX, cellY))
         },
-        onDropOnDock = { app, target -> viewModel.dropOnDock(app, target, defaultFolderName, uiState.homeProfileId) },
+        onDropOnDock = { app, target -> viewModel.dropOnDock(app, target, defaultFolderName, uiState.homeProfileId, uiState.shownDockIds) },
         showLabels = uiState.showLabels,
         showFolderNames = uiState.showFolderNames,
         calc = uiState.calc,
@@ -449,7 +455,7 @@ fun AppDrawerScreen(
         val inDock = app.key in shown.dockKeys
         // A full visible dock can't show another favorite — offering "Add to dock" would appear to
         // do nothing (the new favorite lands in the invisible hidden tail). Hide the add action then.
-        val dockFull = shown.dockKeys.size + shown.dockFolders >= shown.dockColumns
+        val dockFull = shown.shownDockIds.size >= shown.dockColumns
         // Anchor to the icon's edge (not its centre) so the popup clears it with a small gap: below
         // the cell for top-half icons, above it for bottom-half ones.
         val preferAbove = bounds.center.y > windowHeightPx / 2
@@ -482,7 +488,7 @@ fun AppDrawerScreen(
                     }
                 } else if (!dockFull) {
                     PopupAction(stringResource(R.string.add_to_dock), LauncherIcons.Add) {
-                        viewModel.addToDock(app, menuProfile)
+                        viewModel.addToDock(app, menuProfile, shown.shownDockIds)
                     }
                 } else {
                     null

@@ -49,6 +49,7 @@ import org.arkikeskus.launcher.feature.home.FolderChild
 import org.arkikeskus.launcher.feature.home.FolderIcon
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.feature.home.HomeScreen
+import org.arkikeskus.launcher.feature.home.drawnDockIds
 import org.arkikeskus.launcher.feature.home.HomeUiState
 import org.arkikeskus.launcher.ui.component.AppIcon
 import org.arkikeskus.launcher.ui.component.LocalIconPack
@@ -288,6 +289,7 @@ fun LauncherShell(
             // Compose's pointer input system respects the graphicsLayer transform, so it will not block pointer events for the HomeScreen.
             AppDrawerScreen(
                 shownHomeProfile = settings.homeProfileId,
+                shownDockIds = rememberDrawnDockIds(frame, settings.homeProfileId),
                 onClose = { animateProgress(0f) },
                 onDrawerDrag = { dragDrawer(it) },
                 onDrawerSettle = { settleDrawer(it) },
@@ -393,4 +395,12 @@ fun LauncherShell(
     }
 
     BackHandler(enabled = drawerOpen) { animateProgress(0f) }
+}
+
+@Composable
+internal fun rememberDrawnDockIds(frame: HomeUiState?, profile: Long): List<Long>? {
+    val dock = frame?.takeIf { it.loaded && it.homeProfileId == profile }
+    val ids = remember(dock?.dockEntries) { dock?.drawnDockIds }
+    // A tile's label or picture can change while the drawer still addresses exactly the same rows.
+    return remember(ids) { ids }
 }

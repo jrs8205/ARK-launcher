@@ -58,6 +58,37 @@ class HomeViewModelShortcutIconLockTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private val pack = CustomIcon.FromPack("com.example.pack", "octocat")
 
+    @Config(shadows = [HomePinRequests::class])
+    @Test fun dockRemovalKeepsAnotherProfilesPinAndOnlyItsChosenIcon() {
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        val vm = whileTheMainLooperTurns { wiring.homeViewModel() }
+        try {
+            wiring.allowShortcutQueries()
+            whileTheMainLooperTurns {
+                val dock = HomeItemEntity.DOCK
+                val row = HomeItemEntity(containerId = dock, packageName = context.packageName,
+                    shortcutId = "last", page = 0, cellX = 0, cellY = 0)
+                val first = wiring.dao.insert(row)
+                val second = wiring.dao.insert(row.copy(shortcutId = "shared", cellX = 1))
+                wiring.homeLayoutRepository.inProfile(2) { wiring.dao.insert(row.copy(shortcutId = "shared")) }
+                val last = ShortcutIconKey.of(context.packageName, "last", 0)
+                val shared = ShortcutIconKey.of(context.packageName, "shared", 0)
+                wiring.settingsRepository.setShortcutIcon(last, pack)
+                wiring.settingsRepository.setShortcutIcon(shared, pack)
+                HomePinRequests.last = null
+                vm.removeFolderShortcut(first, dock, 1).join()
+                assertThat(wiring.dao.getById(second)!!.cellX).isEqualTo(0)
+                vm.removeFolderShortcut(second, dock, 1).join()
+                assertThat(HomePinRequests.last).containsExactly("shared")
+                assertThat(wiring.settingsRepository.shortcutIcons.first().keys).containsExactly(shared)
+            }
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
+
     @Test fun aRefusedIconCleanupKeepsTheShortcutRemoved() = runTest {
         val wiring = ProductionWiring(context, this)
         try {

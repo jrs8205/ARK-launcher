@@ -16,6 +16,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -59,6 +63,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.moveBy
 import kotlinx.coroutines.flow.first
 import org.arkikeskus.launcher.ui.ADD_APPS_SEARCH_TAG
+import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.data.profile.HomeProfileRepository
 import android.os.Process
@@ -1115,13 +1120,135 @@ class AppDrawerScreenTest {
         awaitText("com.mail") // the search still finds it
     }
 
+    @Test fun theFirstDockFrameKeepsTheResolvedSlotsOfThisProfile() {
+        val page = android.content.pm.ShortcutInfo.Builder(context, "page").setShortLabel("Page")
+            .setIntent(android.content.Intent(android.content.Intent.ACTION_VIEW)).build()
+        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addDynamicShortcut(page)
+        val rows = whileTheMainLooperTurns {
+            wiring.settingsRepository.setDockColumns(3)
+            val row = HomeItemEntity(containerId = HomeItemEntity.DOCK, page = 0, cellX = 0, cellY = 0)
+            wiring.dao.insert(row.copy(packageName = "gone", className = "gone.Main"))
+            val shortcut = wiring.dao.insert(row.copy(packageName = context.packageName, shortcutId = "page", cellX = 1))
+            wiring.dao.insert(row.copy(packageName = context.packageName, shortcutId = "missing", cellX = 2))
+            val folder = wiring.dao.insert(row.copy(folderName = "Pair", cellX = 3))
+            val app = wiring.dao.insert(row.copy(packageName = mailApp, className = "$mailApp.Main", cellX = 4))
+            wiring.dao.insert(row.copy(packageName = mapsApp, className = "$mapsApp.Main", cellX = 5))
+            listOf(shortcut, folder, app)
+        }
+        // The shell still has the preceding profile's frame.
+        viewModel.setDrawnDock(2, emptyList())
+        show()
+        val before = viewModel.uiState.value
+        assertThat(before.shownDockIds).containsExactlyElementsIn(rows).inOrder()
+        assertThat(before.dockKeys).containsExactly("$mailApp/$mailApp.Main/0")
+        assertThat(before.onHomeKeys).isEqualTo(before.dockKeys)
+        viewModel.setDrawnDock(1, rows)
+        settle()
+        assertThat(viewModel.uiState.value).isEqualTo(before)
+        // A drawn empty list has a meaning of its own.
+        viewModel.setDrawnDock(1, emptyList())
+        awaitState("the drawn empty dock") { it.shownDockIds.isEmpty() && it.dockKeys.isEmpty() }
+    }
+
+    private fun dockMenu(enabled: Boolean, member: Boolean, full: Boolean) {
+        val dock = org.arkikeskus.launcher.data.local.HomeItemEntity.DOCK
+        val packages = listOf(mailApp, mapsApp) + if (full) listOf(notesApp) else emptyList()
+        whileTheMainLooperTurns {
+            wiring.settingsRepository.setDockEnabled(enabled)
+            wiring.settingsRepository.setDockColumns(3)
+            for ((x, pkg) in (packages + "com.missing").withIndex()) {
+                wiring.dao.insert(org.arkikeskus.launcher.data.local.HomeItemEntity(containerId = dock,
+                    packageName = pkg, className = "$pkg.Main", page = 0, cellX = x, cellY = 0))
+            }
+        }
+        if (!enabled) viewModel.setDrawnDock(1, emptyList())
+        show()
+        compose.onNodeWithText(if (member) mapsApp else docsApp).performTouchInput { longClick() }
+        awaitText(appInfo())
+        val add = compose.onNodeWithText(context.getString(R.string.add_to_dock))
+        val remove = compose.onNodeWithText(context.getString(R.string.remove_from_dock))
+        when {
+            member -> {
+                remove.assertExists()
+                add.assertDoesNotExist()
+            }
+            full -> {
+                add.assertDoesNotExist()
+                remove.assertDoesNotExist()
+            }
+            else -> {
+                add.performClick()
+                settle()
+                val rows = whileTheMainLooperTurns { wiring.dao.getContainerOrdered(dock) }
+                assertThat(rows.map { it.packageName }).containsExactly(mailApp, mapsApp, "com.missing", docsApp).inOrder()
+            }
+        }
+    }
+
+    @Test fun aDisabledDocksMemberOffersRemove() = dockMenu(enabled = false, member = true, full = true)
+    @Test fun aFullDisabledDockOffersNoAdd() = dockMenu(enabled = false, member = false, full = true)
+    @Test fun addingToADisabledDockAppends() = dockMenu(enabled = false, member = false, full = false)
+    @Test fun aMemberOffersRemoveBeforeTheFirstDockFrame() = dockMenu(enabled = true, member = true, full = true)
+    @Test fun aFullDockOffersNoAddBeforeTheFirstDockFrame() = dockMenu(enabled = true, member = false, full = true)
+    @Test fun addingBeforeTheFirstDockFrameAppends() = dockMenu(enabled = true, member = false, full = false)
+
+    @Test fun aDockFullOfBrowserPagesOffersNoAddOrRemoveForTheirPublisher() {
+        show()
+        awaitText(mailApp)
+        val rows = whileTheMainLooperTurns {
+            val dock = org.arkikeskus.launcher.data.local.HomeItemEntity.DOCK
+            (0 until viewModel.uiState.value.dockColumns).map { x ->
+                wiring.dao.insert(org.arkikeskus.launcher.data.local.HomeItemEntity(
+                    containerId = dock, packageName = mailApp, shortcutId = "page-$x", page = 0, cellX = x, cellY = 0,
+                ))
+            }
+        }
+        viewModel.setDrawnDock(1, rows)
+        awaitState("the full dock") { it.shownDockIds == rows }
+        compose.onNodeWithText(mailApp).performTouchInput { longClick() }
+        awaitText(appInfo())
+        compose.onNodeWithText(context.getString(R.string.add_to_dock)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.remove_from_dock)).assertDoesNotExist()
+    }
+
+
+    @Test fun droppingADrawerAppUsesTheDockTilesShownAtRelease() {
+        show()
+        awaitText(mailApp)
+        val row = whileTheMainLooperTurns {
+            wiring.dao.insert(org.arkikeskus.launcher.data.local.HomeItemEntity(
+                containerId = org.arkikeskus.launcher.data.local.HomeItemEntity.DOCK, packageName = "browser",
+                shortcutId = "page", page = 0, cellX = 0, cellY = 0,
+            ))
+        }
+        val tile = compose.onNodeWithText(mailApp)
+        tile.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_000)
+        settle()
+        val at = drag.rootPosition + Offset(0f, 115f)
+        drag.dockBounds = Rect(at - Offset(35f, 35f), at + Offset(35f, 35f))
+        drag.dockSlots = listOf(drag.dockBounds)
+        viewModel.setDrawnDock(1, listOf(row))
+        awaitState("the dock shortcut") { it.shownDockIds == listOf(row) }
+        tile.performTouchInput { repeat(5) { moveBy(Offset(0f, 23f)) } }
+        settle()
+        tile.performTouchInput { up() }
+        settle()
+        val rows = whileTheMainLooperTurns { wiring.dao.getAll() }
+        val folder = rows.single { it.id == row }.containerId
+        assertThat(folder).isGreaterThan(0L)
+        assertThat(rows.filter { it.containerId == folder }.map { it.packageName }).containsExactly("browser", mailApp)
+    }
+
+
     /** A dock that is off shows nothing, so its apps are not "on the home screen" and stay listed. */
     @Test fun aDockAppReturnsToTheDrawerWhenTheDockIsOff() {
         show()
         awaitText("com.mail")
         val mail = AppItem("com.mail", "com.mail.Main", Process.myUserHandle(), 0L, "Mail")
         whileTheMainLooperTurns {
-            wiring.homeLayoutRepository.addToDock(mail)
+            wiring.homeLayoutRepository.seedDock(listOf(mail))
+            viewModel.setDrawnDock(1, wiring.dao.getContainerOrdered(org.arkikeskus.launcher.data.local.HomeItemEntity.DOCK).map { it.id })
             wiring.settingsRepository.setHideHomeAppsFromDrawer(true)
         }
         awaitState("the dock app left the list") { it.apps.none { a -> a.key == mail.key } }

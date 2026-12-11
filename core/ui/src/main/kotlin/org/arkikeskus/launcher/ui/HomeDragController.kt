@@ -23,11 +23,13 @@ enum class DragSource { Home, Dock, Drawer, Folder }
 
 /** Where a drop on the dock lands (see [HomeDragController.dockTargetAt]). */
 sealed interface DockTarget {
+    val index: Int
+
     /** Onto the tile at [index] (its middle half): an app there folds with it, a folder takes it in. */
-    data class Onto(val index: Int) : DockTarget
+    data class Onto(override val index: Int) : DockTarget
 
     /** Between tiles, before the tile at [index] (= the item count: after the last one). */
-    data class Between(val index: Int) : DockTarget
+    data class Between(override val index: Int) : DockTarget
 }
 
 /**
@@ -171,6 +173,7 @@ class HomeDragController {
     // Published by HomeScreen so a home→dock / drawer→dock drop knows where/whether it can land.
     var dockItemCount by mutableStateOf(0)
     var dockHasSpace by mutableStateOf(false)
+    var dockTileAccepts: (Int) -> Boolean = { true }
 
     /** Root-space bounds of the dock's shown slots in order (published by the Dock), so a drop can
      *  tell a tile from the gap beside it ([dockTargetAt]). Empty while the dock is hidden. */
@@ -349,15 +352,16 @@ class HomeDragController {
     }
 
     /** True while a drop at [p] on the dock has somewhere to land: a gap while the dock has room,
-     *  or a tile, which takes an app or a shortcut even when the dock is full. A shortcut needs a tile.
+     *  or a tile, which takes an app or a shortcut even when the dock is full.
      *  A folder of the app drawer lands nowhere on the dock: its copy is made on the home grid only, so
      *  the dock must not light up for it as for a drop. */
-    fun dockAccepts(p: Offset): Boolean =
-        draggedDrawerFolder == null &&
-            isOverDock(p) && when {
-                draggedShortcutId != null -> dockTargetAt(p) is DockTarget.Onto
-                else -> dockHasSpace || (draggedApp != null && dockTargetAt(p) is DockTarget.Onto)
-            }
+    fun dockAccepts(p: Offset): Boolean {
+        if (draggedDrawerFolder != null || !isOverDock(p)) return false
+        val target = dockTargetAt(p)
+        return if (target is DockTarget.Onto && (draggedShortcutId != null || draggedApp != null)) {
+            dockTileAccepts(target.index)
+        } else dockHasSpace
+    }
 }
 
 @Composable

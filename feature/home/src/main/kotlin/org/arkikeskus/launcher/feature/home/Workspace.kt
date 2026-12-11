@@ -207,7 +207,7 @@ internal fun Workspace(
     /** A still long-press on a pinned shortcut: edit it (its own icon, issue #23). */
     onEditShortcut: (PlacedShortcut) -> Unit = {},
     onDropOnTile: suspend (rowId: Long, targetId: Long) -> Boolean = { _, _ -> false },
-    onShortcutToDock: suspend (rowId: Long, target: DockTarget.Onto) -> Boolean = { _, _ -> false },
+    onShortcutToDock: suspend (rowId: Long, target: DockTarget) -> Boolean = { _, _ -> false },
     onRemoveFolder: (Long) -> Unit = {},
     onCreateFolder: (target: AppItem, dropped: AppItem) -> Unit,
     onAddToFolder: (app: AppItem, folderId: Long) -> Unit,
@@ -703,7 +703,7 @@ internal fun Workspace(
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     } else if (live && localMoving && folderId == null && dragController.isOverDock(rootPos)) {
                         val target = dragController.dockTargetAt(rootPos)
-                        if (target is DockTarget.Onto) dropOnShownTile(rowId) { currentShortcutToDock(rowId, target) }
+                        if (dragController.dockAccepts(rootPos)) dropOnShownTile(rowId) { currentShortcutToDock(rowId, target) }
                     } else if (live && localMoving && folderId != null && dragController.isOverDock(rootPos)) {
                         // A folder into the dock, between its tiles, while the dock has room.
                         if (dragController.dockHasSpace) {

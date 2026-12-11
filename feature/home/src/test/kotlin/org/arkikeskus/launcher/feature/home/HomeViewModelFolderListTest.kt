@@ -96,17 +96,24 @@ class HomeViewModelFolderListTest {
             wiring.allowShortcutQueries()
             wiring.publishShortcut("Banana")
             wiring.publishShortcut("Apricot")
+            wiring.publishShortcut("Cherry")
             whileTheMainLooperTurns {
                 val folder = wiring.folderOf(mango)
                 val page = HomeItemEntity(containerId = folder, packageName = context.packageName, shortcutId = "Banana",
                     page = 0, cellX = 1, cellY = 0)
+                val dockPage = wiring.dao.insert(page.copy(containerId = HomeItemEntity.DOCK, shortcutId = "Cherry", cellX = 0))
                 val banana = wiring.dao.insert(page)
                 val apricot = wiring.dao.insert(page.copy(shortcutId = "Apricot", cellX = 2))
                 val icon = CustomIcon.FromPack("pack", "fruit")
                 wiring.settingsRepository.setShortcutIcon(ShortcutIconKey.of(context.packageName, "Banana", 0), icon)
+                wiring.settingsRepository.setShortcutIcon(ShortcutIconKey.of(context.packageName, "Cherry", 0), icon)
                 val vm = wiring.homeViewModel()
                 model = vm
                 val frame = vm.uiState.first { it.loaded && it.entries.any { e -> e is PlacedFolder } }
+                val tile = frame.dockEntries.filterIsInstance<DockShortcut>().single()
+                assertThat(tile.rowId).isEqualTo(dockPage)
+                assertThat(tile.shortcut.label).isEqualTo("Cherry")
+                assertThat(tile.shortcut.customIcon).isEqualTo(icon)
                 val children = frame.entries.filterIsInstance<PlacedFolder>().single().children
                 assertThat((children.first() as FolderChild.App).app.key).isEqualTo(mango.key)
                 assertThat(children.drop(1).map { it.label }).containsExactly("Banana", "Apricot").inOrder()

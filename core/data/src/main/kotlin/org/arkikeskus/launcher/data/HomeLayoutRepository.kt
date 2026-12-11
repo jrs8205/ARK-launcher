@@ -380,6 +380,7 @@ class HomeLayoutRepository @Inject constructor(
         if (!row.isShortcut || (expectedContainer != null && row.containerId != expectedContainer)) return@tx null
         dao.deleteById(rowId)
         repairSourceFolder(row.containerId)
+        if (row.containerId == DOCK) renumberDock()
         val remaining = homeShortcutIds(row.packageName, row.userSerial)
         RemainingPins(row.packageName, row.userSerial, remaining, removedShortcutId = row.shortcutId.orEmpty())
     }
@@ -713,26 +714,19 @@ class HomeLayoutRepository @Inject constructor(
 
     // --- Dock (Launcher3's hotseat: the [DOCK] container, cellX = slot) ---------------------------
 
-    /** Appends [app] to the dock. False (nothing stored) when it already has a dock row. */
-    suspend fun addToDock(app: AppItem): Boolean = tx {
-        if (dockRow(app) != null) return@tx false
-        // Parked first, numbered after: the row count is not a free slot while the dock has a gap.
-        val id = dao.insert(homeApp(app, DOCK, 0, PARKED_SLOT, 0))
-        writeDockOrder(dao.getContainerOrdered(DOCK).map { it.id }.filter { it != id } + id)
-        true
-    }
-
     /**
      * Puts [app] into the dock at [index] (clamped), moving its existing dock row there if it has
-     * one — never a duplicate. The dock shows only folders and the apps that resolve, so the drop
-     * index counts those: given [shownKeys], [index] is read in that shown order and the row lands
+     * one — never a duplicate. Unresolved rows and rows past the column limit are hidden, so the drop
+     * index counts those: given [shownIds], [index] is read in that shown order and the row lands
      * right before the shown row at that position (or right after the last shown one); without it,
-     * [index] is a raw slot and hidden rows in between shift the drop.
+     * [index] is a raw slot and hidden rows in between shift the drop. The menu supplies no index: a new
+     * app goes after the last stored row, and an existing member keeps its place.
      */
-    suspend fun addToDockAt(app: AppItem, index: Int, shownKeys: Set<String>? = null) = tx {
+    suspend fun addToDockAt(app: AppItem, index: Int? = null, shownIds: List<Long>? = null) = tx {
         val existing = dockRow(app)
+        if (index == null && existing != null) return@tx
         val row = existing ?: dao.getById(dao.insert(homeApp(app, DOCK, 0, PARKED_SLOT, 0)))!!
-        insertDockRow(row, index, shownKeys)
+        insertDockRow(row, index ?: Int.MAX_VALUE, shownIds)
     }
 
     /** Drops [app]'s own dock row (a folder's child is not touched) and closes the gap. */
@@ -807,7 +801,7 @@ class HomeLayoutRepository @Inject constructor(
 
     /** A home icon dropped between dock tiles at [index] (see [addToDockAt]): its home row becomes
      *  the dock row, or just goes when the app is already in the dock. */
-    suspend fun moveHomeAppToDock(app: AppItem, index: Int, shownKeys: Set<String>? = null) = tx {
+    suspend fun moveHomeAppToDock(app: AppItem, index: Int, shownIds: List<Long>? = null) = tx {
         val home = dao.getByKey(HOME, app.packageName, app.className, app.userSerial)
         val existing = dockRow(app)
         val row = when {
@@ -815,21 +809,21 @@ class HomeLayoutRepository @Inject constructor(
             home != null -> { dao.moveById(home.id, DOCK, 0, PARKED_SLOT, 0); dao.getById(home.id)!! }
             else -> dao.getById(dao.insert(homeApp(app, DOCK, 0, PARKED_SLOT, 0)))!!
         }
-        insertDockRow(row, index, shownKeys)
+        insertDockRow(row, index, shownIds)
     }
 
     /** An app dragged out of its open folder onto the dock's free space: into the dock at [index]
      *  (see [addToDockAt]; null = appended) — its child row becomes the dock row, or, when the app
      *  already has one, that row takes the slot (as [moveHomeAppToDock] does) and the child just goes;
      *  the folder is re-indexed and dissolves when one app is left. */
-    suspend fun moveChildToDock(app: AppItem, folderId: Long, index: Int? = null, shownKeys: Set<String>? = null) =
+    suspend fun moveChildToDock(app: AppItem, folderId: Long, index: Int? = null, shownIds: List<Long>? = null) =
         tx {
             val child = dao.getByKey(folderId, app.packageName, app.className, app.userSerial)
                 ?: return@tx
-            moveChildToDock(child.id, folderId, index, shownKeys)
+            moveChildToDock(child.id, folderId, index, shownIds)
         }
 
-    suspend fun moveChildToDock(rowId: Long, folderId: Long, index: Int?, shownKeys: Set<String>?) =
+    suspend fun moveChildToDock(rowId: Long, folderId: Long, index: Int?, shownIds: List<Long>?) =
         tx {
             val child = dao.getById(rowId)?.takeIf { it.containerId == folderId && it.isApp && isSurfaceFolder(folderId) } ?: return@tx
             val existing = dao.getByKey(DOCK, child.packageName, child.className, child.userSerial)
@@ -841,57 +835,57 @@ class HomeLayoutRepository @Inject constructor(
                 dao.getById(child.id)!!
             }
             when {
-                index != null -> insertDockRow(row, index, shownKeys)
+                index != null -> insertDockRow(row, index, shownIds)
                 existing == null -> writeDockOrder(dao.getContainerOrdered(DOCK).map { it.id }.filter { it != row.id } + row.id)
             }
             reindexFolder(folderId)
             dissolveIfNeeded(folderId)
         }
 
-    /**
-     * [dropped] dropped onto the dock app [target]: the slot becomes a folder named [name] holding
-     * [target] first and [dropped] second. [fromContainer] says where [dropped]'s row is — [HOME],
-     * [DOCK], a folder's id, or null for the drawer (no row) — so that row moves in; a source folder
-     * is re-indexed and dissolves when one app is left. Returns the folder id, -1 when [target] is
-     * not a dock app (or is [dropped] itself).
-     */
-    suspend fun createDockFolder(target: AppItem, dropped: AppItem, fromContainer: Long?, name: String): Long =
-        tx {
-            // The same app (from the drawer, its home copy, or the dock row itself) never folds with
-            // itself: that made a folder of two rows of one app, shown as a folder of one.
-            if (dropped.key == target.key) return@tx -1L
-            val targetRow = dockRow(target) ?: return@tx -1L
-            val droppedRow = fromContainer?.let { dao.getByKey(it, dropped.packageName, dropped.className, dropped.userSerial) }
-            if (droppedRow?.id == targetRow.id) return@tx -1L
-            if (fromContainer != null && droppedRow == null) return@tx -1L
-            val folderId = foldApps(targetRow, droppedRow, dropped, name)
-            repairSourceFolder(fromContainer)
-            renumberDock()
-            folderId
-        }
-
-    /** [app] dropped onto the dock folder [folderId]: joins it at the end (never twice), its row in
-     *  [fromContainer] (see [createDockFolder]) moving in. A drop from the folder onto itself does nothing. */
-    suspend fun addToDockFolder(app: AppItem, folderId: Long, fromContainer: Long?) = tx {
-        if (fromContainer == folderId) return@tx
-        if (dao.getById(folderId)?.isFolder != true) return@tx
-        val row = fromContainer?.let { dao.getByKey(it, app.packageName, app.className, app.userSerial) }
-        if (fromContainer != null && row == null) return@tx
-        joinFolder(folderId, row, app)
-        repairSourceFolder(fromContainer)
-        renumberDock()
-    }
-
     /** A home folder dropped between dock tiles at [index] (see [addToDockAt]). False when
      *  [folderId] is not a home folder. */
-    suspend fun moveFolderToDock(folderId: Long, index: Int, shownKeys: Set<String>? = null): Boolean =
+    suspend fun moveFolderToDock(folderId: Long, index: Int, shownIds: List<Long>? = null): Boolean =
         tx {
             val folder = dao.getById(folderId) ?: return@tx false
             if (!folder.isFolder || folder.containerId != HOME) return@tx false
             dao.moveById(folderId, DOCK, 0, PARKED_SLOT, 0)
-            insertDockRow(dao.getById(folderId)!!, index, shownKeys)
+            insertDockRow(dao.getById(folderId)!!, index, shownIds)
             true
         }
+
+    suspend fun moveShortcutToDock(rowId: Long, from: Long, index: Int, shownIds: List<Long>): Boolean = tx {
+        val row = dao.getById(rowId) ?: return@tx false
+        if (!row.isShortcut || row.containerId != from || (from != HOME && !isSurfaceFolder(from))) return@tx false
+        dao.moveById(rowId, DOCK, 0, PARKED_SLOT, 0)
+        insertDockRow(row, index, shownIds)
+        repairSourceFolder(from)
+        true
+    }
+
+    suspend fun moveDockShortcutToHome(
+        rowId: Long, page: Int, x: Int, y: Int, shownTargetId: Long?, name: String,
+    ): Boolean = tx {
+        val row = dao.getById(rowId) ?: return@tx false
+        if (!row.isShortcut || row.containerId != DOCK || !isShownPage(page)) return@tx false
+        val target = dao.getAt(HOME, page, x, y)
+        if (shownTargetId != null) return@tx target?.id == shownTargetId && dropOnTile(rowId, DOCK, shownTargetId, HOME, name)
+        if (target != null || cellInWidget(dao.getContainer(HOME), -1L, page, x, y)) return@tx false
+        dao.moveById(rowId, HOME, page, x, y)
+        renumberDock()
+        true
+    }
+
+    suspend fun dropAppOnDockTile(app: AppItem, from: Long?, targetId: Long, name: String) = tx {
+        val target = dao.getById(targetId)?.takeIf { it.containerId == DOCK } ?: return@tx
+        if (from != null) {
+            val row = dao.getByKey(from, app.packageName, app.className, app.userSerial) ?: return@tx
+            dropOnTile(row.id, from, target.id, DOCK, name)
+        } else if (target.isFolder) {
+            joinFolder(target.id, null, app)
+        } else if (target.isShortcut || target.isApp && target.key != app.key) {
+            foldApps(target, null, app, name)
+        }
+    }
 
     /** A dock folder dropped on a home cell: moves there only while the cell is free (folders never
      *  merge, and nothing is swapped into the dock); the dock closes the gap. False = nothing changed. */
@@ -921,11 +915,14 @@ class HomeLayoutRepository @Inject constructor(
     }
 
     /** Slots [row] (already a dock row, anywhere) at the shown [index] — see [addToDockAt]. */
-    private suspend fun insertDockRow(row: HomeItemEntity, index: Int, shownKeys: Set<String>?) {
+    private suspend fun insertDockRow(row: HomeItemEntity, index: Int, shownIds: List<Long>?) {
         val rest = dao.getContainerOrdered(DOCK).filter { it.id != row.id }
-        val shown = rest.filter { it.isFolder || shownKeys == null || it.key in shownKeys }
-        val i = index.coerceIn(0, shown.size)
-        val at = if (i < shown.size) rest.indexOf(shown[i]) else shown.lastOrNull()?.let { rest.indexOf(it) + 1 } ?: 0
+        val orderIds = shownIds ?: rest.map { it.id }
+        val gap = index.coerceIn(0, orderIds.size)
+        val positions = rest.mapIndexed { i, item -> item.id to i }.toMap()
+        val at = orderIds.drop(gap).firstNotNullOfOrNull { positions[it] }
+            ?: orderIds.take(gap).asReversed().firstNotNullOfOrNull { positions[it]?.plus(1) }
+            ?: 0
         val order = rest.toMutableList().apply { add(at, row) }
         writeDockOrder(order.map { it.id })
     }
@@ -964,7 +961,6 @@ class HomeLayoutRepository @Inject constructor(
             1 -> {
                 if (folder == null) return
                 val last = children.first()
-                if (folder.containerId == DOCK && last.isShortcut) return
                 dao.deleteById(folderId) // free the cell first
                 if (hasOwnRow(folder.containerId, last)) {
                     dao.deleteById(last.id)
@@ -1463,7 +1459,7 @@ class HomeLayoutRepository @Inject constructor(
             val shortcuts = items.filter { it.isShortcut && it.packageName.isNotEmpty() && it.id !in delete }
             val (valid, invalid) = shortcuts.partition { row ->
                 val parent = byId[row.containerId]
-                row.containerId == HOME || parent?.isFolder == true && (parent.containerId == HOME || parent.containerId == DOCK)
+                row.containerId == HOME || row.containerId == DOCK || parent?.isFolder == true && (parent.containerId == HOME || parent.containerId == DOCK)
             }
             invalid.mapTo(delete) { it.id }
             valid

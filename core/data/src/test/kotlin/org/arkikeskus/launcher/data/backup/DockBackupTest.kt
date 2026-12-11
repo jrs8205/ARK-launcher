@@ -104,15 +104,30 @@ class DockBackupTest {
             mapOf("home_columns" to 4),
             dockApp(1, "a", 0),
             dockApp(2, "a", 1), // the same app twice in the dock
-            BackupItem(3, DOCK, null, "a", "", true, "shortcut", 0, 2, 0), // a shortcut: never in the dock
+            BackupItem(3, DOCK, null, "a", "", true, "shortcut", 0, 2, 0),
             BackupItem(4, DOCK, null, "", "", true, null, 0, 3, 0, spanX = 2, spanY = 1, widgetProvider = "w/.W"),
             BackupItem(5, HOME, null, "a", "Main", true, null, 0, 0, 0), // on home too: allowed
         )
 
         repo().restoreDocument(backup, installedApps = listOf("a/Main/0"))
 
-        assertThat(dockOrder()).containsExactly("a")
+        assertThat(dockOrder()).containsExactly("a", "a")
         assertThat(dao.getContainer(HOME).map { it.packageName }).containsExactly("a")
+    }
+
+    @Test fun dockPagesRoundTripAndOnlyDefinitivelyMissingPagesGo() = runTest {
+        val template = HomeItemEntity(containerId = DOCK, packageName = "web", shortcutId = "here", page = 0, cellX = 0, cellY = 0)
+        dao.insert(template)
+        dao.insert(template.copy(shortcutId = "gone", cellX = 1))
+        val folder = dao.insert(template.copy(packageName = "", shortcutId = null, folderName = "Old", cellX = 2))
+        dao.insert(template.copy(containerId = folder, shortcutId = "child"))
+        dao.insert(template.copy(packageName = "uninstalled", shortcutId = "absent", cellX = 3))
+        val file = BackupCodec.decode(BackupCodec.encode(repo().exportDocument(0, "test")))
+        resolver.missing["web"] = setOf("gone")
+        repo().restoreDocument(file, installedApps = listOf("web/Main/0"))
+        assertThat(dao.getContainerOrdered(DOCK).map { it.shortcutId }).containsExactly("here", "child").inOrder()
+        assertThat(resolver.pins["web" to 0L]).containsExactly("here", "child")
+        assertSlotsNumbered()
     }
 
     @Test

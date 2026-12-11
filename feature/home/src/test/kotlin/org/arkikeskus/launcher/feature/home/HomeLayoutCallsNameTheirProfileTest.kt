@@ -52,6 +52,7 @@ class HomeLayoutCallsNameTheirProfileTest {
         val widget: Long,
         val placeholder: Long,
         val shortcut: Long,
+        val dockShortcut: Long,
         val dock: List<Long>,
     )
 
@@ -77,7 +78,8 @@ class HomeLayoutCallsNameTheirProfileTest {
         val h = dao.insert(row("h", DOCK, 1))
         val dockFolder = dao.insert(HomeItemEntity(containerId = DOCK, folderName = "Dock things", page = 0, cellX = 2, cellY = 0))
         listOf("i", "j").forEachIndexed { i, name -> dao.insert(row(name, dockFolder, i)) }
-        return Seeded(folder, emptyFolder, dockFolder, widget, placeholder, shortcut, listOf(g, h, dockFolder))
+        val dockShortcut = dao.insert(HomeItemEntity(containerId = DOCK, packageName = context.packageName, shortcutId = "dock", page = 0, cellX = 3, cellY = 0))
+        return Seeded(folder, emptyFolder, dockFolder, widget, placeholder, shortcut, dockShortcut, listOf(g, h, dockFolder, dockShortcut))
     }
 
     /** Everything an ask can change: the rows, and the folders' own icons (a profile's own values). */
@@ -102,19 +104,21 @@ class HomeLayoutCallsNameTheirProfileTest {
         Ask("reorderDock") { vm, s, p ->
             vm.reorderDock(listOf(DockApp(s.dock[1], app("h")), DockApp(s.dock[0], app("g"))), p)
         },
-        Ask("addToDockAt") { vm, _, p -> vm.addToDockAt(app("b"), 0, p) },
-        Ask("createDockFolder") { vm, _, p -> vm.createDockFolder(app("g"), app("a"), HOME, "New", p) },
-        Ask("addToDockFolder") { vm, s, p -> vm.addToDockFolder(app("a"), s.dockFolder, HOME, p) },
-        Ask("moveFolderToDock") { vm, s, p -> vm.moveFolderToDock(s.folder, 0, p) },
+        Ask("addToDockAt") { vm, _, p -> vm.addToDockAt(app("b"), 0, profile = p) },
+        Ask("dropAppOnDockTile") { vm, s, p -> vm.dropAppOnDockTile(app("a"), HOME, s.dock.first(), "New", p) },
+        Ask("dropAppOnDockTile into folder") { vm, s, p -> vm.dropAppOnDockTile(app("a"), HOME, s.dockFolder, "New", p) },
+        Ask("moveDockShortcutToHome") { vm, s, p -> vm.moveDockShortcutToHome(s.dockShortcut, 0, 1, 4, null, "New", p) },
+        Ask("moveShortcutToDock") { vm, s, p -> vm.moveShortcutToDock(s.shortcut, HOME, 1, s.dock, p) },
+        Ask("moveFolderToDock") { vm, s, p -> vm.moveFolderToDock(s.folder, 0, profile = p) },
         Ask("moveDockFolderToHome") { vm, s, p -> vm.moveDockFolderToHome(s.dockFolder, 0, 1, 4, p) },
         Ask("moveToHome") { vm, _, p -> vm.moveToHome(app("g"), 0, 1, 4, "New", p) },
-        Ask("moveToDock") { vm, _, p -> vm.moveToDock(app("a"), 0, p) },
+        Ask("moveToDock") { vm, _, p -> vm.moveToDock(app("a"), 0, profile = p) },
         Ask("removeFromFolder") { vm, s, p -> vm.removeFromFolder(app("c"), s.folder, p) },
         Ask("addAppsToFolder") { vm, s, p -> vm.addAppsToFolder(s.folder, listOf(app("a")), p) },
         Ask("sortFolderByName") { vm, s, p -> vm.sortFolderByName(s.folder, p) },
         Ask("reorderInFolder") { vm, s, p -> vm.reorderInFolder(s.folder, app("c"), before = app("e"), profile = p) },
         Ask("moveOutOfFolder") { vm, s, p -> vm.moveOutOfFolder(app("c"), s.folder, 0, 1, 4, "New", p) },
-        Ask("moveFolderAppToDock") { vm, s, p -> vm.moveFolderAppToDock(app("c"), s.folder, 0, p) },
+        Ask("moveFolderAppToDock") { vm, s, p -> vm.moveFolderAppToDock(app("c"), s.folder, 0, profile = p) },
         Ask("removeFromFolderEntirely") { vm, s, p -> vm.removeFromFolderEntirely(app("c"), s.folder, p) },
         Ask("renameFolder") { vm, s, p -> vm.renameFolder(s.folder, "Renamed", p) },
         Ask("setFolderIcon") { vm, s, p -> vm.setFolderIcon(s.folder, CustomIcon.FromPack("com.pack", "own"), p) },

@@ -69,8 +69,8 @@ object BackupMapper {
         for (it in topItems) {
             val inDock = it.containerId == HomeItemEntity.DOCK
             val keep = when {
-                // The dock holds apps and folders only (format 4+); its slots are renumbered below.
-                inDock && (it.builtinType != null || it.widgetProvider != null || it.shortcutId != null) -> false
+                // Widgets require a home grid. The dock's slots are renumbered below.
+                inDock && (it.builtinType != null || it.widgetProvider != null) -> false
                 it.builtinType != null -> it.builtinType in KNOWN_BUILTINS
                 it.widgetProvider != null -> {
                     val pkg = it.widgetProvider.substringBefore('/')
@@ -164,8 +164,7 @@ object BackupMapper {
             if (order == null) e else e.copy(page = 0, cellX = order, cellY = 0)
         }
 
-        // Apply the live folder rules after filtering: promote a single surviving child,
-        // keeping a dock folder around a shortcut because the dock has no bare shortcut tile.
+        // Apply the live folder rules after filtering: promote a single surviving child.
         val childrenOf = kept.filter { it.isChild }.groupBy { it.containerId }
         // Grows as children are promoted: two dissolving folders holding the same app would otherwise
         // both put it in the container, and two rows of one app there break drag and remove.
@@ -176,7 +175,6 @@ object BackupMapper {
         for (folder in kept) {
             if (folder.folderName == null) continue
             val children = childrenOf[folder.id].orEmpty()
-            if (folder.containerId == HomeItemEntity.DOCK && children.singleOrNull()?.isShortcut == true) continue
             when (children.size) {
                 0 -> { dropped.add(folder.id); skipped++ }
                 1 -> { dissolving[folder.id] = folder; skipped++ }

@@ -106,5 +106,5 @@ data class HomeItemEntity(
 internal fun List<HomeItemEntity>.pinnedShortcutRows(): List<HomeItemEntity> {
     val folders = filter { it.isFolder && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK) }
         .associateBy { it.id }
-    return filter { it.isShortcut && (it.containerId == HomeItemEntity.HOME || folders[it.containerId]?.homeProfileId == it.homeProfileId) }
+    return filter { it.isShortcut && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK || folders[it.containerId]?.homeProfileId == it.homeProfileId) }
 }

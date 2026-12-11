@@ -113,6 +113,23 @@ internal val HomeEntry.folderDropTargetId: Long?
         else -> null
     }
 
+val HomeUiState.drawnDockIds: List<Long> get() = dockEntries.map { it.rowId }
+
+internal fun HomeUiState.shortcutByRow(id: Long): PlacedShortcut? {
+    for (entry in dockEntries) {
+        if (entry is DockShortcut && entry.rowId == id) return entry.shortcut
+        if (entry is DockFolder) entry.folder.shortcutChild(id)?.let { return it }
+    }
+    for (entry in entries) {
+        if (entry is PlacedShortcut && entry.rowId == id) return entry
+        if (entry is PlacedFolder) entry.shortcutChild(id)?.let { return it }
+    }
+    return null
+}
+
+private fun PlacedFolder.shortcutChild(id: Long) =
+    (children.find { it.rowId == id } as? FolderChild.Shortcut)?.shortcut
+
 /** An app placed at a free cell on a home page. */
 data class PlacedApp(
     val app: AppItem,
@@ -215,13 +232,20 @@ data class PlacedBuiltin(
     val spanY: Int,
 ) : HomeEntry
 
-/** A dock slot's content: an app or a folder, [rowId] being its home_items row (the dock's order key). */
+/** A dock slot's content: an app, a pinned shortcut or a folder, [rowId] being its home_items row (the dock's order key). */
 sealed interface DockEntry {
     val rowId: Long
 }
 
+sealed interface DockIcon : DockEntry
+
 /** An app in a dock slot. */
-data class DockApp(override val rowId: Long, val app: AppItem) : DockEntry
+data class DockApp(override val rowId: Long, val app: AppItem) : DockIcon
+
+/** A pinned shortcut in a dock slot, including its resolved icon and enabled state. */
+data class DockShortcut(val shortcut: PlacedShortcut) : DockIcon {
+    override val rowId: Long get() = shortcut.rowId
+}
 
 /** A folder in a dock slot: [folder] at page [DOCK_PAGE], cellX = the slot, so the same card,
  *  icon and rename paths serve it as a home folder. */
@@ -551,7 +575,7 @@ class HomeViewModel @Inject constructor(
         // pass that the cache requested then replaces it.
         val resolvedShortcuts = HashMap<PinnedShortcutCache.Key, AppShortcuts.Resolved>()
         for (row in homeItems) {
-            if (row.containerId != HomeItemEntity.DOCK && row.isShortcut) {
+            if (row.isShortcut) {
                 val key = PinnedShortcutCache.Key(row.packageName, row.shortcutId!!, row.userSerial, settings.iconShape)
                 val resolved = shortcutCache[key] ?: run {
                     val epoch = shortcutCache.epoch(row.packageName)
@@ -588,6 +612,7 @@ class HomeViewModel @Inject constructor(
             .sortedWith(compareBy({ it.page }, { it.cellY }, { it.cellX }))
             .mapNotNull { row ->
                 when {
+                    row.isShortcut -> shortcut(row)?.let(::DockShortcut)
                     row.isFolder -> DockFolder(folder(row, DOCK_PAGE))
                     row.isApp -> byKey[row.key]?.let { DockApp(row.id, it) }
                     else -> null
@@ -679,10 +704,10 @@ class HomeViewModel @Inject constructor(
      * Launches the app bound to the home left-edge swipe (Settings ▸ Eleet ▸ Vasen reuna). No-op when
      * none is configured (blank key) or the app no longer resolves (e.g. uninstalled).
      */
-    fun onLeftSwipe() = viewModelScope.launch {
+    fun onLeftSwipe(onResolved: (AppItem) -> Unit) = viewModelScope.launch {
         val key = settingsRepository.settings.first().leftSwipeAppKey
         if (key.isBlank()) return@launch
-        appRepository.apps.first().firstOrNull { it.key == key }?.let { launch(it) }
+        appRepository.apps.first().firstOrNull { it.key == key }?.let(onResolved)
     }
 
     /** "Not now" on the set-as-default card: hide it on this device from now on. */
@@ -903,15 +928,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { homeLayoutRepository.whileProfileIsOn(profile) { homeLayoutRepository.removeFromHome(appItem) } }
 
     /** A drawer icon dropped between dock tiles at [index] (counted over the shown slots). */
-    fun addToDockAt(appItem: AppItem, index: Int, profile: Long) =
-        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.addToDockAt(appItem, index, shownDockKeys()) } }
+    fun addToDockAt(appItem: AppItem, index: Int, shownIds: List<Long> = uiState.value.drawnDockIds, profile: Long) =
+        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.addToDockAt(appItem, index, shownIds) } }
 
     /** As [removeFromHome], for [appItem]'s own tile in the dock of the home profile [profile]. */
     fun removeFromDock(appItem: AppItem, profile: Long) =
         viewModelScope.launch { homeLayoutRepository.whileProfileIsOn(profile) { homeLayoutRepository.removeFromDock(appItem) } }
-
-    /** The keys the dock shows (its rows that resolve), for a drop index counted over shown slots. */
-    private suspend fun shownDockKeys(): Set<String> = appRepository.apps.first().mapTo(HashSet()) { it.key }
 
     /** The home_items container the dragged app's row is in, for a drop onto a dock app or folder:
      *  null for the drawer (no row). [openFolderId] is the folder whose card the drag left, if any. */
@@ -922,25 +944,10 @@ class HomeViewModel @Inject constructor(
         DragSource.Drawer -> null
     }
 
-    /** [dropped] dropped onto the dock app [target]: the slot becomes a folder of the two. */
-    fun createDockFolder(target: AppItem, dropped: AppItem, fromContainer: Long?, name: String, profile: Long) =
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                onLayoutOf(profile) { homeLayoutRepository.createDockFolder(target, dropped, fromContainer, name) }
-            }
-        }
-
-    /** [appItem] dropped onto the dock folder [folderId]: joins it. */
-    fun addToDockFolder(appItem: AppItem, folderId: Long, fromContainer: Long?, profile: Long) = viewModelScope.launch {
-        withContext(NonCancellable) {
-            onLayoutOf(profile) { homeLayoutRepository.addToDockFolder(appItem, folderId, fromContainer) }
-        }
-    }
-
     /** A home folder dropped between dock tiles at [index]. */
-    fun moveFolderToDock(folderId: Long, index: Int, profile: Long) = viewModelScope.launch {
+    fun moveFolderToDock(folderId: Long, index: Int, shownIds: List<Long> = uiState.value.drawnDockIds, profile: Long) = viewModelScope.launch {
         withContext(NonCancellable) {
-            onLayoutOf(profile) { homeLayoutRepository.moveFolderToDock(folderId, index, shownDockKeys()) }
+            onLayoutOf(profile) { homeLayoutRepository.moveFolderToDock(folderId, index, shownIds) }
         }
     }
 
@@ -1009,10 +1016,10 @@ class HomeViewModel @Inject constructor(
     /** Cross-surface: a home icon dragged into the dock at [index] — its row moves to the dock. The profile is
      *  held from the reading of the dock as shown to the write ([moveToHome]): read first and held after, a
      *  switch between the two moved the same app's icon in the other profile, or made it a new dock icon. */
-    fun moveToDock(appItem: AppItem, index: Int, profile: Long) = viewModelScope.launch {
+    fun moveToDock(appItem: AppItem, index: Int, shownIds: List<Long> = uiState.value.drawnDockIds, profile: Long) = viewModelScope.launch {
         withContext(NonCancellable) {
             // [index] counts the dock as shown; rows that don't resolve are skipped in it.
-            onLayoutOf(profile) { homeLayoutRepository.moveHomeAppToDock(appItem, index, shownDockKeys()) }
+            onLayoutOf(profile) { homeLayoutRepository.moveHomeAppToDock(appItem, index, shownIds) }
         }
     }
 
@@ -1051,6 +1058,15 @@ class HomeViewModel @Inject constructor(
             homeLayoutRepository.sortFolderRows(folderId, folder.children.sortedBy { it.label.lowercase() }.map { it.rowId })
         }
     }
+
+    fun moveShortcutToDock(rowId: Long, from: Long, index: Int, shown: List<Long>, profile: Long) =
+        viewModelScope.async { onLayoutOf(profile) { homeLayoutRepository.moveShortcutToDock(rowId, from, index, shown) } ?: false }
+
+    fun moveDockShortcutToHome(rowId: Long, page: Int, x: Int, y: Int, target: Long?, name: String, profile: Long) =
+        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.moveDockShortcutToHome(rowId, page, x, y, target, name) } }
+
+    fun dropAppOnDockTile(app: AppItem, from: Long?, targetId: Long, name: String, profile: Long) =
+        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.dropAppOnDockTile(app, from, targetId, name) } }
 
     fun dropOnTile(rowId: Long, from: Long, targetId: Long, container: Long, name: String, profile: Long) =
         viewModelScope.async { onLayoutOf(profile) { homeLayoutRepository.dropOnTile(rowId, from, targetId, container, name) } ?: false }
@@ -1097,15 +1113,15 @@ class HomeViewModel @Inject constructor(
     /** Cross-surface: an app dragged out of its open folder into the dock at [index] (null = after
      *  the last slot) — its child row becomes a dock row (one transaction; NonCancellable so a
      *  ViewModel clear can't strand it). */
-    fun moveFolderAppToDock(appItem: AppItem, folderId: Long, index: Int? = null, profile: Long) = viewModelScope.launch {
+    fun moveFolderAppToDock(appItem: AppItem, folderId: Long, index: Int? = null, shownIds: List<Long> = uiState.value.drawnDockIds, profile: Long) = viewModelScope.launch {
         withContext(NonCancellable) {
-            onLayoutOf(profile) { homeLayoutRepository.moveChildToDock(appItem, folderId, index, shownDockKeys()) }
+            onLayoutOf(profile) { homeLayoutRepository.moveChildToDock(appItem, folderId, index, shownIds) }
         }
     }
 
-    fun moveFolderAppToDock(rowId: Long, folderId: Long, index: Int, profile: Long) = viewModelScope.launch {
+    fun moveFolderAppToDock(rowId: Long, folderId: Long, index: Int, shownIds: List<Long> = uiState.value.drawnDockIds, profile: Long) = viewModelScope.launch {
         withContext(NonCancellable) {
-            onLayoutOf(profile) { homeLayoutRepository.moveChildToDock(rowId, folderId, index, shownDockKeys()) }
+            onLayoutOf(profile) { homeLayoutRepository.moveChildToDock(rowId, folderId, index, shownIds) }
         }
     }
 

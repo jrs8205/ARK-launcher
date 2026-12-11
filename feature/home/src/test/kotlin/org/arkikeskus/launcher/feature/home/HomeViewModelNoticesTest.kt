@@ -137,7 +137,7 @@ class HomeViewModelNoticesTest {
         val wiring = ProductionWiring(context, this)
         try {
             wiring.fillEveryShownPage()
-            wiring.homeLayoutRepository.addToDock(app)
+            wiring.homeLayoutRepository.seedDock(listOf(app))
             val viewModel = wiring.homeViewModel()
             val notices = collectNotices(viewModel)
 

@@ -108,6 +108,26 @@ class DrawerAddsToItsProfileTest {
         }
     }
 
+    @Test fun drawerAppFoldsWithTheDrawnPageAfterAnUnresolvedRow() = runTest {
+        val wiring = DrawerWiring(context, this, settingsOnDisk = false)
+        val vm = wiring.viewModel()
+        try {
+            val row = org.arkikeskus.launcher.data.local.HomeItemEntity(containerId = DOCK, packageName = "browser",
+                shortcutId = "hidden", page = 0, cellX = 0, cellY = 0)
+            wiring.dao.insert(row)
+            val shown = wiring.dao.insert(row.copy(shortcutId = "page", cellX = 1))
+            val drop = vm.dropOnDock(mail, DockTarget.Onto(0), "Folder", 1, listOf(shown))
+            awaitUntil("the dock drop") { drop.isCompleted }
+            val folder = wiring.dao.getById(shown)!!.containerId
+            assertThat(folder).isGreaterThan(0L)
+            assertThat(wiring.dao.getContainerOrdered(folder).map { it.packageName }).containsExactly("browser", mail.packageName).inOrder()
+        } finally {
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
+
     @Test fun anAppAddedForAProfileThatIsNotOnIsNotAdded() = runTest {
         val wiring = DrawerWiring(context, this, settingsOnDisk = false)
         try {
@@ -144,6 +164,28 @@ class DrawerAddsToItsProfileTest {
             awaitUntil("the app gone from home") { wiring.onHome() == null }
             wiring.clear(viewModel)
         } finally {
+            wiring.close()
+        }
+    }
+
+    @Test fun addingFromTheMenuAfterTheDockShrinksLeavesItsRowsInPlace() = runTest {
+        val wiring = DrawerWiring(context, this, settingsOnDisk = false)
+        val vm = wiring.viewModel()
+        try {
+            wiring.settingsRepository.setDockColumns(4)
+            val members = listOf("clock", "maps", "notes").map { mail.copy(packageName = "com.$it") }
+            wiring.homeLayoutRepository.seedDock(members)
+            val before = wiring.dao.getContainerOrdered(DOCK)
+            val shownIds = before.map { it.id }
+            assertThat(shownIds.size).isLessThan(wiring.settingsRepository.settings.first().dockColumns)
+
+            wiring.settingsRepository.setDockColumns(3)
+            val add = vm.addToDock(mail, profile = 1, shownIds = shownIds)
+            awaitUntil("the menu's add after the dock shrank") { add.isCompleted }
+            assertThat(add.isCancelled).isFalse()
+            assertThat(wiring.dao.getContainerOrdered(DOCK)).containsExactlyElementsIn(before).inOrder()
+        } finally {
+            wiring.clear(vm)
             wiring.close()
         }
     }

@@ -65,7 +65,7 @@ class HomeViewModelFolderMovesTest {
                 lateinit var drop: Job
                 wiring.homeLayoutRepository.whileProfileStays {
                     withContext(Dispatchers.Main.immediate) {
-                        drop = if (toDock) vm.moveFolderAppToDock(row, f, 0, 1)
+                        drop = if (toDock) vm.moveFolderAppToDock(row, f, 0, profile = 1)
                             else vm.moveOutOfFolder(row, f, 0, 2, 1, name, 1)
                         drop.cancel()
                     }

@@ -94,17 +94,28 @@ class HomeLayoutRepairTest {
         assertThat(dao.getAt(HOME, 0, 0, 2)!!.id).isEqualTo(b)
     }
 
-    @Test fun aDockFolderKeepsItsLastBrowserPageUntilMovedHome() = runTest {
+    @Test fun aDockFolderPromotesItsLastBrowserPageInPlace() = runTest {
         val dock = HomeItemEntity.DOCK
         val target = dao.insert(HomeItemEntity(containerId = dock, packageName = "browser", className = "Main", page = 0, cellX = 0, cellY = 0))
         val web = shortcut("browser", "a", 0)
         assertThat(repo.dropOnTile(web, HOME, target, dock, "Web")).isTrue()
         val f = dao.getContainerOrdered(dock).single().id
         assertThat(repo.removeFromFolder(target, f, 4, 6)).isTrue()
-        assertThat(dao.getById(web)!!.containerId).isEqualTo(f)
-        assertThat(repo.moveDockFolderToHome(f, 0, 1, 1)).isTrue()
-        assertThat(dao.getAt(HOME, 0, 1, 1)!!.id).isEqualTo(web)
+        assertThat(dao.getAt(dock, 0, 0, 0)!!.id).isEqualTo(web)
+        assertThat(dao.getById(f)).isNull()
     }
+
+    @Test fun aDockPageStaysWhenTheHomeCellCannotTakeIt() = runTest {
+        val dock = HomeItemEntity.DOCK
+        val page = shortcut("browser", "page", 0, dock)
+        val hidden = shortcut("browser", "hidden", 0)
+        dao.insert(HomeItemEntity(widgetProvider = "clock/W", page = 0, cellX = 1, cellY = 0, spanX = 2))
+        assertThat(repo.moveDockShortcutToHome(page, 0, 0, 0, null, "Pages")).isFalse()
+        assertThat(repo.moveDockShortcutToHome(page, 0, 2, 0, null, "Pages")).isFalse()
+        assertThat(repo.moveDockShortcutToHome(page, 0, 3, 0, hidden, "Pages")).isFalse()
+        assertThat(dao.getAt(dock, 0, 0, 0)?.id).isEqualTo(page)
+    }
+
 
     @Test fun aFolderRemovalReportsEachLostPinWithTheCopiesInOtherProfiles() = runTest {
         val first = folder(0)
@@ -227,7 +238,7 @@ class HomeLayoutRepairTest {
     @Test fun aVanishedSourceCannotCreateADockFolder() = runTest {
         val dock = HomeItemEntity.DOCK
         val tile = dao.insert(HomeItemEntity(containerId = dock, packageName = "maps", className = "maps.Main", page = 0, cellX = 0, cellY = 0))
-        assertThat(repo.createDockFolder(app("maps"), app("mail"), HOME, "Apps")).isEqualTo(-1L)
+        repo.dropAppOnDockTile(app("mail"), HOME, tile, "Apps")
         assertThat(dao.getContainer(dock).single().id).isEqualTo(tile)
     }
 
@@ -259,8 +270,8 @@ class HomeLayoutRepairTest {
         shortcut("browser", "kept", 0)
         assertThat(repo.trackPinRemoval { Unit }.second).isEmpty()
         val (_, lost) = repo.trackPinRemoval { repo.removeStaleAppRows { _, _ -> true } }
-        assertThat(lost.map { it.removedShortcutId }).containsExactly("dock", "orphan")
-        lost.forEach { assertThat(it.shortcutIds).containsExactly("kept") }
+        assertThat(lost.map { it.removedShortcutId }).containsExactly("orphan")
+        lost.forEach { assertThat(it.shortcutIds).containsExactly("dock", "kept") }
     }
 
     private fun launchable(vararg classes: String) = PackageTargets.Launchable(classes.toList())

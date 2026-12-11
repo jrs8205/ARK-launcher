@@ -84,10 +84,10 @@ class DockRowsTest {
     // --- Plain app rows ---------------------------------------------------------------------------
 
     @Test
-    fun addToDockAppendsOnceAndIgnoresDuplicates() = runTest {
-        assertThat(repo.addToDock(a)).isTrue()
-        assertThat(repo.addToDock(b)).isTrue()
-        assertThat(repo.addToDock(a)).isFalse()
+    fun addingFromTheMenuLeavesAnExistingMemberInPlace() = runTest {
+        repo.addToDockAt(a)
+        repo.addToDockAt(b)
+        repo.addToDockAt(a)
 
         assertThat(dockOrder()).containsExactly("a", "b").inOrder()
         assertSlotsNumbered()
@@ -95,7 +95,7 @@ class DockRowsTest {
 
     @Test
     fun removeFromDockDropsOnlyThatAppAndClosesTheGap() = runTest {
-        repo.addToDock(a); repo.addToDock(b); repo.addToDock(c)
+        repo.seedDock(listOf(a, b, c))
 
         repo.removeFromDock(b)
 
@@ -105,7 +105,7 @@ class DockRowsTest {
 
     @Test
     fun addToDockAtInsertsAtTheGivenSlotAndRepositionsAnExistingRow() = runTest {
-        repo.addToDock(a); repo.addToDock(b); repo.addToDock(c)
+        repo.seedDock(listOf(a, b, c))
 
         repo.addToDockAt(d, 1)
         assertThat(dockOrder()).containsExactly("a", "d", "b", "c").inOrder()
@@ -119,22 +119,31 @@ class DockRowsTest {
     @Test
     fun addToDockAtCountsTheIndexOverTheRowsTheDockShows() = runTest {
         // "b" is uninstalled (the dock skips it), so slot 1 as the user sees it is right before "c".
-        repo.addToDock(a); repo.addToDock(b); repo.addToDock(c)
+        repo.seedDock(listOf(a, b, c))
 
-        repo.addToDockAt(d, 1, shownKeys = setOf(a.key, c.key))
+        repo.addToDockAt(d, 1, shownIds = listOf(dockRow(a)!!.id, dockRow(c)!!.id))
         assertThat(dockOrder()).containsExactly("a", "b", "d", "c").inOrder()
 
         // Past the last shown row: right after it, not after the hidden tail.
         repo.removeFromDock(d)
-        repo.addToDock(d) // tail: a b c d, d hidden too
-        repo.addToDockAt(app("e"), 2, shownKeys = setOf(a.key, c.key))
+        repo.addToDockAt(d) // tail: a b c d, d hidden too
+        repo.addToDockAt(app("e"), 2, shownIds = listOf(dockRow(a)!!.id, dockRow(c)!!.id))
         assertThat(dockOrder()).containsExactly("a", "b", "c", "e", "d").inOrder()
         assertSlotsNumbered()
     }
 
+    @Test fun anExistingDockCopyReleasedBeforeItsNeighbourStaysBeforeThatRow() = runTest {
+        repo.seedDock(listOf(a, b, c))
+        val shown = dock().map { it.id }
+        insertOnHome(a, 0, 0, 0)
+        repo.moveHomeAppToDock(a, 1, shown)
+        assertThat(dockOrder()).containsExactly("a", "b", "c").inOrder()
+    }
+
+
     @Test
     fun reorderDockKeepsRowsHiddenByTheColumnCapAfterTheNewOrder() = runTest {
-        repo.addToDock(a); repo.addToDock(b); repo.addToDock(c); repo.addToDock(d)
+        repo.seedDock(listOf(a, b, c, d))
         val (ra, rb, rc) = dock().take(3).map { it.id }
 
         // The UI shows three slots and swaps the first two; "d" is beyond the cap.
@@ -146,7 +155,7 @@ class DockRowsTest {
 
     @Test
     fun reorderDockIgnoresIdsThatAreNotDockRows() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
+        repo.seedDock(listOf(a, b))
         val home = insertOnHome(c, 0, 0, 0)
         val (ra, rb) = dock().map { it.id }
 
@@ -160,7 +169,7 @@ class DockRowsTest {
 
     @Test
     fun migrateDockFavoritesMakesRowsInKeyOrderAndIsIdempotent() = runTest {
-        repo.addToDock(b) // a row that is already there keeps its place
+        repo.addToDockAt(b) // a row that is already there keeps its place
 
         repo.migrateDockFavorites(listOf(a.key, b.key, c.key, "garbage", a.key))
         assertThat(dockOrder()).containsExactly("b", "a", "c").inOrder()
@@ -185,7 +194,7 @@ class DockRowsTest {
 
     @Test
     fun moveDockAppToHomePlacesItAndLeavesTheDock() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
+        repo.seedDock(listOf(a, b))
 
         val result = repo.moveDockAppToHome(a, 0, 1, 1, columns = 4, rows = 5, folderName = "Folder")
 
@@ -197,7 +206,7 @@ class DockRowsTest {
 
     @Test
     fun moveDockAppToHomeOntoAnAppMakesAFolderThere() = runTest {
-        repo.addToDock(a)
+        repo.addToDockAt(a)
         insertOnHome(b, 0, 2, 2)
 
         repo.moveDockAppToHome(a, 0, 2, 2, columns = 4, rows = 5, folderName = "Folder")
@@ -210,7 +219,7 @@ class DockRowsTest {
 
     @Test
     fun moveDockAppToHomeKeepsTheDockRowWhenHomeIsFull() = runTest {
-        repo.addToDock(a)
+        repo.addToDockAt(a)
         // One page-sized widget per page the pager shows: nowhere free.
         for (page in 0 until HomeLayoutRepository.MAX_PAGES) {
             dao.insert(HomeItemEntity(page = page, cellX = 0, cellY = 0, spanX = 2, spanY = 2, appWidgetId = 100 + page, widgetProvider = "w/.W"))
@@ -224,7 +233,7 @@ class DockRowsTest {
 
     @Test
     fun moveHomeAppToDockInsertsAtTheSlotAndLeavesHome() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
+        repo.seedDock(listOf(a, b))
         insertOnHome(c, 0, 0, 0)
 
         repo.moveHomeAppToDock(c, 1)
@@ -236,7 +245,7 @@ class DockRowsTest {
     @Test
     fun moveChildToDockAppendsAndDissolvesAFolderLeftWithOne() = runTest {
         val folder = homeFolderWith(a, b)
-        repo.addToDock(c)
+        repo.addToDockAt(c)
 
         repo.moveChildToDock(a, folder)
 
@@ -248,11 +257,12 @@ class DockRowsTest {
     // --- Folders in the dock --------------------------------------------------------------------------
 
     @Test
-    fun createDockFolderFoldsTheTargetSlotWithAHomeApp() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
+    fun aHomeAppFoldsWithTheTargetDockTile() = runTest {
+        repo.seedDock(listOf(a, b))
         insertOnHome(c, 0, 0, 0)
 
-        val folderId = repo.createDockFolder(target = a, dropped = c, fromContainer = HOME, name = "Folder")
+        repo.dropAppOnDockTile(c, HOME, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
 
         assertThat(dockOrder()).containsExactly("[Folder]", "b").inOrder()
         val folder = dao.getById(folderId)!!
@@ -264,44 +274,46 @@ class DockRowsTest {
     }
 
     @Test
-    fun createDockFolderFromAnotherDockAppClosesItsSlot() = runTest {
-        repo.addToDock(a); repo.addToDock(b); repo.addToDock(c)
+    fun foldingTwoDockAppsClosesTheSourceSlot() = runTest {
+        repo.seedDock(listOf(a, b, c))
 
-        repo.createDockFolder(target = c, dropped = a, fromContainer = DOCK, name = "Folder")
+        repo.dropAppOnDockTile(a, DOCK, dockRow(c)!!.id, "Folder")
 
         assertThat(dockOrder()).containsExactly("b", "[Folder]").inOrder()
         assertSlotsNumbered()
     }
 
     @Test
-    fun createDockFolderFromTheDrawerMakesANewChild() = runTest {
-        repo.addToDock(a)
+    fun droppingOnADockAppFromTheDrawerMakesANewChild() = runTest {
+        repo.addToDockAt(a)
 
-        val folderId = repo.createDockFolder(target = a, dropped = b, fromContainer = null, name = "Folder")
+        repo.dropAppOnDockTile(b, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
 
         assertThat(dao.getContainerOrdered(folderId).map { it.packageName }).containsExactly("com.a", "com.b").inOrder()
         assertThat(dockRow(b)).isNull()
     }
 
     @Test
-    fun createDockFolderFromAHomeFolderChildReindexesThatFolder() = runTest {
-        repo.addToDock(a)
+    fun droppingOnADockAppFromAHomeFolderChildReindexesThatFolder() = runTest {
+        repo.addToDockAt(a)
         val source = homeFolderWith(b, c, d)
 
-        repo.createDockFolder(target = a, dropped = b, fromContainer = source, name = "Folder")
+        repo.dropAppOnDockTile(b, source, dockRow(a)!!.id, "Folder")
 
         assertThat(dao.getContainerOrdered(source).map { it.packageName to it.cellX })
             .containsExactly("com.c" to 0, "com.d" to 1).inOrder()
     }
 
     @Test
-    fun addToDockFolderTakesTheAppInAndNeverDuplicates() = runTest {
-        repo.addToDock(a)
-        val folderId = repo.createDockFolder(target = a, dropped = b, fromContainer = null, name = "Folder")
+    fun droppingOnADockFolderAddsTheAppOnce() = runTest {
+        repo.addToDockAt(a)
+        repo.dropAppOnDockTile(b, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
         insertOnHome(c, 0, 0, 0)
 
-        repo.addToDockFolder(c, folderId, fromContainer = HOME)
-        repo.addToDockFolder(c, folderId, fromContainer = null)
+        repo.dropAppOnDockTile(c, HOME, folderId, "Folder")
+        repo.dropAppOnDockTile(c, null, folderId, "Folder")
 
         assertThat(dao.getContainerOrdered(folderId).map { it.packageName }).containsExactly("com.a", "com.b", "com.c").inOrder()
         assertThat(homeRow(c)).isNull()
@@ -309,8 +321,9 @@ class DockRowsTest {
 
     @Test
     fun aDockFolderLeftWithOneAppDissolvesIntoItsSlot() = runTest {
-        repo.addToDock(a); repo.addToDock(c)
-        val folderId = repo.createDockFolder(target = a, dropped = b, fromContainer = null, name = "Folder")
+        repo.seedDock(listOf(a, c))
+        repo.dropAppOnDockTile(b, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
 
         repo.removeChild(b, folderId)
 
@@ -321,9 +334,10 @@ class DockRowsTest {
 
     @Test
     fun aDockFolderLastAppAlreadyInTheDockGoesWithTheFolder() = runTest {
-        repo.addToDock(a); repo.addToDock(c)
-        val folderId = repo.createDockFolder(target = c, dropped = b, fromContainer = null, name = "Folder")
-        repo.addToDockFolder(a, folderId, fromContainer = null) // a: own slot AND in the folder
+        repo.seedDock(listOf(a, c))
+        repo.dropAppOnDockTile(b, null, dockRow(c)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
+        repo.dropAppOnDockTile(a, null, folderId, "Folder") // a: own slot AND in the folder
 
         repo.removeChild(b, folderId)
         repo.removeChild(c, folderId)
@@ -334,9 +348,10 @@ class DockRowsTest {
 
     @Test
     fun moveOutOfADockFolderToHomeFollowsTheHomeRules() = runTest {
-        repo.addToDock(a)
-        val folderId = repo.createDockFolder(target = a, dropped = b, fromContainer = null, name = "Folder")
-        repo.addToDockFolder(c, folderId, fromContainer = null)
+        repo.addToDockAt(a)
+        repo.dropAppOnDockTile(b, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
+        repo.dropAppOnDockTile(c, null, folderId, "Folder")
 
         val result = repo.moveOutOfFolderTo(b, folderId, 0, 1, 1, columns = 4, rows = 5, folderName = "Folder")
 
@@ -349,7 +364,7 @@ class DockRowsTest {
 
     @Test
     fun moveFolderToDockTakesAHomeFolderIntoASlot() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
+        repo.seedDock(listOf(a, b))
         val folderId = homeFolderWith(c, d, at = 2 to 2)
 
         assertThat(repo.moveFolderToDock(folderId, 1)).isTrue()
@@ -362,8 +377,9 @@ class DockRowsTest {
 
     @Test
     fun moveDockFolderToHomeOnlyOntoAFreeCell() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
-        val folderId = repo.createDockFolder(target = a, dropped = c, fromContainer = null, name = "Folder")
+        repo.seedDock(listOf(a, b))
+        repo.dropAppOnDockTile(c, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
         insertOnHome(d, 0, 1, 1)
 
         assertThat(repo.moveDockFolderToHome(folderId, 0, 1, 1)).isFalse()
@@ -381,8 +397,9 @@ class DockRowsTest {
 
     @Test
     fun anUninstallDropsTheDockRowAndRepairsADockFolder() = runTest {
-        repo.addToDock(a); repo.addToDock(b)
-        val folderId = repo.createDockFolder(target = b, dropped = c, fromContainer = null, name = "Folder")
+        repo.seedDock(listOf(a, b))
+        repo.dropAppOnDockTile(c, null, dockRow(b)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
 
         repo.removeAppRowsForPackage(a.packageName, 0L)
         repo.removeAppRowsForPackage(c.packageName, 0L)
@@ -394,8 +411,9 @@ class DockRowsTest {
 
     @Test
     fun theStartUpSweepRepairsDockFolders() = runTest {
-        repo.addToDock(a)
-        val folderId = repo.createDockFolder(target = a, dropped = b, fromContainer = null, name = "Folder")
+        repo.addToDockAt(a)
+        repo.dropAppOnDockTile(b, null, dockRow(a)!!.id, "Folder")
+        val folderId = dock().single { it.isFolder }.id
 
         repo.removeStaleAppRows { pkg, _ -> pkg != b.packageName }
 
@@ -414,7 +432,7 @@ class DockRowsTest {
 
         repo.removeFolder(folderId)
         assertSlotsNumbered()
-        assertThat(repo.addToDock(c)).isTrue()
+        repo.addToDockAt(c)
 
         assertThat(dockOrder()).containsExactly("a", "b", "c").inOrder()
         assertSlotsNumbered()
@@ -426,20 +444,21 @@ class DockRowsTest {
         // Slots 1 and 2 taken, 0 free (an older row set left a gap): the count would say "insert at 2".
         dao.insert(homeRowIn(DOCK, a, 1)); dao.insert(homeRowIn(DOCK, b, 2))
 
-        assertThat(repo.addToDock(c)).isTrue()
+        repo.addToDockAt(c)
 
         assertThat(dockOrder()).containsExactly("a", "b", "c").inOrder()
         assertSlotsNumbered()
     }
 
     @Test
-    fun createDockFolderRefusesTheSameAppWhereverItComesFrom() = runTest {
-        repo.addToDock(a)
+    fun droppingOnADockAppRefusesTheSameAppWhereverItComesFrom() = runTest {
+        repo.addToDockAt(a)
         insertOnHome(a, 0, 1, 1)
 
-        assertThat(repo.createDockFolder(target = a, dropped = a, fromContainer = null, name = "Folder")).isEqualTo(-1L)
-        assertThat(repo.createDockFolder(target = a, dropped = a, fromContainer = HOME, name = "Folder")).isEqualTo(-1L)
-        assertThat(repo.createDockFolder(target = a, dropped = a, fromContainer = DOCK, name = "Folder")).isEqualTo(-1L)
+        val tile = dockRow(a)!!.id
+        repo.dropAppOnDockTile(a, null, tile, "Folder")
+        repo.dropAppOnDockTile(a, HOME, tile, "Folder")
+        repo.dropAppOnDockTile(a, DOCK, tile, "Folder")
 
         assertThat(dockOrder()).containsExactly("a")
         assertThat(homeRow(a)).isNotNull()
@@ -449,10 +468,10 @@ class DockRowsTest {
     @Test
     fun moveChildToDockRepositionsAnAppThatIsAlreadyInTheDock() = runTest {
         // Like moveHomeAppToDock: the app's own dock row takes the slot the finger chose.
-        repo.addToDock(a); repo.addToDock(c)
+        repo.seedDock(listOf(a, c))
         val folder = homeFolderWith(a, b)
 
-        repo.moveChildToDock(a, folder, index = 2, shownKeys = setOf(a.key, c.key))
+        repo.moveChildToDock(a, folder, index = 2, shownIds = listOf(dockRow(a)!!.id, dockRow(c)!!.id))
 
         assertThat(dockOrder()).containsExactly("c", "a").inOrder()
         assertSlotsNumbered()

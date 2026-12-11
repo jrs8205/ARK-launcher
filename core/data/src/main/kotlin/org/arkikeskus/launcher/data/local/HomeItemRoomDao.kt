@@ -6,7 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
-private const val PINNED_ROW = "shortcutId IS NOT NULL AND (containerId = ${HomeItemEntity.HOME} OR EXISTS (" +
+private const val PINNED_ROW = "shortcutId IS NOT NULL AND (containerId IN (${HomeItemEntity.HOME}, ${HomeItemEntity.DOCK}) OR EXISTS (" +
     "SELECT 1 FROM home_items AS parent WHERE parent.id = home_items.containerId " +
     "AND parent.homeProfileId = home_items.homeProfileId AND parent.folderName IS NOT NULL " +
     "AND parent.containerId IN (${HomeItemEntity.HOME}, ${HomeItemEntity.DOCK})))"

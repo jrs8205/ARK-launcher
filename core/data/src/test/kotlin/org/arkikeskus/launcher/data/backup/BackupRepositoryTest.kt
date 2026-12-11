@@ -92,8 +92,9 @@ class BackupRepositoryTest {
 
         val result = repo().restoreDocument(backup, installedApps = listOf("p/P/0"))
 
-        assertThat(dao.getContainerOrdered(10).map { it.shortcutId }).containsExactly("kept")
-        assertThat(result.skipped).isEqualTo(1)
+        assertThat(dao.getContainerOrdered(HomeItemEntity.DOCK).map { it.shortcutId }).containsExactly("kept")
+        assertThat(dao.getById(10)).isNull()
+        assertThat(result.skipped).isEqualTo(2)
         assertThat(resolver.pins).containsExactly("p" to 0L, listOf("kept"), "q" to 0L, emptyList<String>(), "orphan" to 0L, emptyList<String>())
     }
 

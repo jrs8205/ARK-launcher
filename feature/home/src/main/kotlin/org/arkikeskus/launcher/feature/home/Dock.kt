@@ -121,6 +121,11 @@ fun Dock(
     onRemoveFolder: (folderId: Long) -> Unit = {},
     /** A dock app dropped onto ANOTHER dock tile's middle: folds with that app or joins that folder. */
     onDropOnTile: (AppItem, DockTarget.Onto) -> Unit = { _, _ -> },
+    onShortcutClick: (PlacedShortcut) -> Unit = {},
+    onEditShortcut: (PlacedShortcut) -> Unit = {},
+    onRemoveShortcut: (Long) -> Unit = {},
+    onMoveShortcutToHome: (Long, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+    onShortcutDropOnTile: (Long, DockTarget.Onto) -> Unit = { _, _ -> },
     drawerButton: DockDrawerButton = DockDrawerButton.OFF,
     onOpenDrawer: () -> Unit = {},
 ) {
@@ -173,13 +178,13 @@ fun Dock(
         derivedStateOf {
             if (!incoming || (dragController.draggedApp == null && dragController.draggedShortcutId == null)) return@derivedStateOf -1
             val p = dragController.rootPosition
-            if (dragController.isOverDock(p)) (dragController.dockTargetAt(p) as? DockTarget.Onto)?.index ?: -1 else -1
+            if (dragController.dockAccepts(p)) (dragController.dockTargetAt(p) as? DockTarget.Onto)?.index ?: -1 else -1
         }
     }
     val ownOnto by remember {
         derivedStateOf {
             val ownDrag = dragController.source == DragSource.Dock && dragController.moving && draggingIndex >= 0
-            if (!ownDrag || dragController.draggedApp == null) return@derivedStateOf -1
+            if (!ownDrag || (dragController.draggedApp == null && dragController.draggedShortcutId == null)) return@derivedStateOf -1
             val p = dragController.rootPosition
             if (!dragController.isOverDock(p)) return@derivedStateOf -1
             val onto = (dragController.dockTargetAt(p) as? DockTarget.Onto)?.index ?: -1
@@ -194,7 +199,12 @@ fun Dock(
             armedOwnOnto = ownOnto
         }
     }
-    val hoveredSlot = remember { derivedStateOf { if (incomingOnto >= 0) incomingOnto else armedOwnOnto } }
+    val hoveredSlot = remember {
+        derivedStateOf {
+            if (incomingOnto >= 0) incomingOnto
+            else armedOwnOnto.takeIf { it >= 0 && dragController.dockAccepts(dragController.rootPosition) } ?: -1
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -228,29 +238,41 @@ fun Dock(
                     .graphicsLayer { alpha = if (isDragging && dragController.moving) 0f else 1f }
                     .tileHighlight(hoveredSlot, index, shape = RoundedCornerShape(16.dp))
                 when (entry) {
-                    is DockApp -> DockAppSlot(
-                        app = entry.app, index = index, slot = slot, dockIconSize = dockIconSize,
+                    is DockIcon -> DockIconSlot(
+                        entry = entry, index = index, slot = slot, dockIconSize = dockIconSize,
                         badges = badges, badgeShowCount = badgeShowCount, badgeScale = badgeScale,
                         showLabels = showLabels, labelColor = labelColor, locked = locked,
                         dragController = dragController, haptics = haptics,
                         slotBounds = slotBounds, itemRoots = itemRoots, latestEntries = { latestEntries },
                         onAppClick = onAppClick, onAppMenu = onAppMenu,
+                        onShortcutClick = onShortcutClick, onEditShortcut = onEditShortcut,
                         onLift = { token -> liftToken = token; draggingIndex = index; dragOffsetX = 0f },
                         onDragX = { dx -> dragOffsetX += dx },
-                        onDropped = { rootPos, app, current ->
+                        onDropped = { rootPos, icon, current ->
                             val onto = if (dragController.isOverDock(rootPos)) dragController.dockTargetAt(rootPos) as? DockTarget.Onto else null
                             when {
-                                dragController.isOverRemove(rootPos) -> onRemoveFromDock(app)
+                                dragController.isOverRemove(rootPos) -> when (icon) {
+                                    is DockApp -> onRemoveFromDock(icon.app)
+                                    is DockShortcut -> onRemoveShortcut(icon.rowId)
+                                }
                                 dragController.isOverGrid(rootPos) -> {
                                     val (page, cx, cy) = dragController.cellAt(rootPos)
-                                    onMoveToHome(app, page, cx, cy)
+                                    when (icon) {
+                                        is DockApp -> onMoveToHome(icon.app, page, cx, cy)
+                                        is DockShortcut -> onMoveShortcutToHome(icon.rowId, page, cx, cy)
+                                    }
                                 }
                                 // Rested on another tile's middle: a folder of the two, or into that folder.
-                                onto != null && onto.index == armedOwnOnto && onto.index < current.size -> onDropOnTile(app, onto)
+                                onto != null && onto.index == armedOwnOnto && onto.index < current.size -> {
+                                    if (dragController.dockAccepts(rootPos)) when (icon) {
+                                        is DockApp -> onDropOnTile(icon.app, onto)
+                                        is DockShortcut -> onShortcutDropOnTile(icon.rowId, onto)
+                                    }
+                                }
                                 // By the app's key, not the row id this composition saw: a restored backup
                                 // keeps the apps under new row ids while the slot's detector lives on.
                                 else -> {
-                                    val rowId = current.firstOrNull { it is DockApp && it.app.key == app.key }?.rowId ?: entry.rowId
+                                    val rowId = if (icon is DockApp) current.filterIsInstance<DockApp>().firstOrNull { it.app.key == icon.app.key }?.rowId ?: icon.rowId else icon.rowId
                                     reorderedDock(current, rowId, dragOffsetX, dragController.dockSlots,
                                         buttonIndex?.takeIf { buttonBounds.contains(rootPos) })?.let(onReorder)
                                 }
@@ -380,8 +402,8 @@ private fun Modifier.tileHighlight(hovered: State<Int>, index: Int, shape: Round
     this.border(2.dp, Color.White.copy(alpha = if (hovered.value == index) 0.8f else 0f), shape)
 
 @Composable
-private fun RowScope.DockAppSlot(
-    app: AppItem,
+private fun RowScope.DockIconSlot(
+    entry: DockIcon,
     index: Int,
     slot: Modifier,
     dockIconSize: Dp,
@@ -400,7 +422,9 @@ private fun RowScope.DockAppSlot(
     onAppMenu: (AppItem, IntOffset) -> Unit,
     onLift: (token: Any) -> Unit,
     onDragX: (Float) -> Unit,
-    onDropped: (rootPos: Offset, app: AppItem, current: List<DockEntry>) -> Unit,
+    onShortcutClick: (PlacedShortcut) -> Unit,
+    onEditShortcut: (PlacedShortcut) -> Unit,
+    onDropped: (rootPos: Offset, icon: DockIcon, current: List<DockEntry>) -> Unit,
     onReleased: (token: Any) -> Unit,
 ) {
     // The whole slot takes the tap; the launch zooms from the icon in it.
@@ -408,27 +432,39 @@ private fun RowScope.DockAppSlot(
     // The gesture below outlives a label or icon change of the app (its keys do not change) and
     // must act on the item as it is NOW, not as it was at the first touch, and hand its drop to the
     // host's CURRENT lambda, not the one this composition captured.
-    val currentApp by rememberUpdatedState(app)
+    val currentIcon by rememberUpdatedState(entry)
+    val app = (entry as? DockApp)?.app
+    val tap by rememberUpdatedState<() -> Unit> {
+        when (entry) {
+            is DockApp -> onAppClick(entry.app)
+            is DockShortcut -> onShortcutClick(entry.shortcut)
+        }
+    }
     val currentOnDropped by rememberUpdatedState(onDropped)
     val slotCount = latestEntries().size
     // The menu opens above the item. The pointer's hold and a screen reader's long click open the same one.
-    val openMenu = {
-        val bounds = slotBounds[index] ?: Rect.Zero
-        onAppMenu(currentApp, IntOffset(bounds.center.x.roundToInt(), bounds.top.roundToInt()))
+    val openMenu by rememberUpdatedState<() -> Unit> {
+        when (entry) {
+            is DockShortcut -> onEditShortcut(entry.shortcut)
+            is DockApp -> {
+                val bounds = slotBounds[index] ?: Rect.Zero
+                onAppMenu(entry.app, IntOffset(bounds.center.x.roundToInt(), bounds.top.roundToInt()))
+            }
+        }
     }
     Box(
         modifier = slot
             // The tap and the menu as actions too, for whoever cannot make the pointer gesture: a screen
             // reader lists them, and nothing else told it that the icon has a menu.
             .semantics(mergeDescendants = true) {
-                onClick { onAppClick(currentApp); true }
-                onLongClick { openMenu(); true }
+                onClick { tap(); true }
+                if (app != null || !locked) onLongClick { openMenu(); true }
             }
-            .appLaunchTouch(app, launchOrigin)
+            .then(if (app == null) Modifier else Modifier.appLaunchTouch(app, launchOrigin))
             // One unified gesture (like Workspace): quick tap launches; a still long-press lifts →
             // drag (reorder / drop onto home) or, with no movement, opens the menu. A single
             // detector avoids the tap-vs-long-press conflict that fired both.
-            .pointerInput(app.key, index, slotCount, slotBounds, locked) {
+            .pointerInput(app?.key ?: entry.rowId, index, slotCount, slotBounds, locked) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // Claim the gesture immediately (same as Workspace icons): a dock touch belongs
@@ -440,8 +476,8 @@ private fun RowScope.DockAppSlot(
                     // The root swipe detector (Initial pass) learns which app THIS finger is on, so a
                     // clear flick up from it can open the app chosen for it ("Swipe up opens") instead
                     // of the drawer. Dropped when this gesture ends, however it ends.
-                    val pressedKey = currentApp.key
-                    dragController.appPressed(down.id.value, pressedKey)
+                    val pressedKey = app?.key
+                    if (pressedKey != null) dragController.appPressed(down.id.value, pressedKey)
                     try {
                     val slop = viewConfiguration.touchSlop
                     var tapped = false
@@ -475,7 +511,7 @@ private fun RowScope.DockAppSlot(
                         }
                     }
                     if (tapped) {
-                        onAppClick(currentApp)
+                        tap()
                         return@awaitEachGesture
                     }
                     if (abandoned) return@awaitEachGesture
@@ -484,6 +520,7 @@ private fun RowScope.DockAppSlot(
                     // that change nothing here (issue #30, a follow-up). The held finger stays the icon's until
                     // it rises, so a pull opens no drawer under the menu.
                     if (locked) {
+                        if (app == null) return@awaitEachGesture
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         openMenu()
                         dragController.localGestureActive = true
@@ -496,7 +533,11 @@ private fun RowScope.DockAppSlot(
                     }
                     // LONG PRESS → lift (refused while another finger holds one)
                     val token = Any()
-                    if (!dragController.start(currentApp, DragSource.Dock, itemRoot + holdPos, token)) {
+                    val started = when (val icon = currentIcon) {
+                        is DockApp -> dragController.start(icon.app, DragSource.Dock, itemRoot + holdPos, token)
+                        is DockShortcut -> dragController.startShortcut(icon.rowId, DragSource.Dock, itemRoot + holdPos, token, dockIconSize)
+                    }
+                    if (!started) {
                         return@awaitEachGesture
                     }
                     onLift(token)
@@ -504,7 +545,7 @@ private fun RowScope.DockAppSlot(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     // The menu opens now, under the still-held finger (issue #12); pulling the icon on closes
                     // it and the drag goes on.
-                    openMenu()
+                    if (app != null) openMenu()
                     try {
                         val completed = dragPointer(down.id) { change ->
                             // Accumulate the delta BEFORE consuming: positionChange() returns
@@ -530,10 +571,10 @@ private fun RowScope.DockAppSlot(
                         // Nothing on release once HOME cancelled the lift.
                         val live = completed && dragController.owns(token)
                         if (live && dragController.moving) {
-                            currentOnDropped(dragController.rootPosition, currentApp, latestEntries())
+                            currentOnDropped(dragController.rootPosition, currentIcon, latestEntries())
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
-                        // A still release leaves the menu, opened at the lift, as it is.
+                        if (live && !dragController.moving && currentIcon is DockShortcut) openMenu()
                     } finally {
                         // Reset even on cancellation (node disposed / pointerInput restarted),
                         // mirroring the local-drag path in Workspace, so a dead gesture can't
@@ -542,13 +583,15 @@ private fun RowScope.DockAppSlot(
                         onReleased(token)
                     }
                     } finally {
-                        dragController.appReleased(down.id.value, pressedKey)
+                        if (pressedKey != null) dragController.appReleased(down.id.value, pressedKey)
                     }
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(
+        if (entry is DockShortcut) {
+            ShortcutIconContent(entry.shortcut, showLabels, labelColor, dockIconSize, labelLines = 1)
+        } else if (app != null) AppIcon(
             appItem = app,
             labelColor = labelColor,
             showLabel = showLabels,

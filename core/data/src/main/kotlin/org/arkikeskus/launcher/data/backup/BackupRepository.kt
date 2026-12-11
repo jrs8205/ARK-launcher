@@ -337,7 +337,7 @@ class BackupRepository @Inject constructor(
     private fun missingShortcuts(items: List<BackupItem>, packages: Set<String>, userSerial: Long): Set<Pair<String, String>> {
         val folders = items.filter { it.folderName != null && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK) }
             .mapTo(HashSet()) { it.id }
-        return items.filter { it.mainProfile && (it.containerId == HomeItemEntity.HOME || it.containerId in folders) && it.packageName in packages }
+        return items.filter { it.mainProfile && (it.containerId == HomeItemEntity.HOME || it.containerId == HomeItemEntity.DOCK || it.containerId in folders) && it.packageName in packages }
             .mapNotNull { item -> item.shortcutId?.let { item.packageName to it } }
             .groupBy({ it.first }, { it.second })
             .flatMap { (pkg, ids) -> resolver.missingShortcuts(pkg, userSerial, ids.distinct()).map { pkg to it } }

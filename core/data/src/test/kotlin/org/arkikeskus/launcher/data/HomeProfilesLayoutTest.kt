@@ -231,7 +231,7 @@ class HomeProfilesLayoutTest {
     @Test fun aShortcutTheSystemLostGoesFromEveryProfile() = runTest {
         dao.insert(shortcut("com.chat", "old", cellX = 0))
         dao.insert(shortcut("com.chat", "kept", cellX = 1))
-        inHomeProfile(2) { dao.insert(shortcut("com.chat", "old", cellX = 0)) }
+        inHomeProfile(2) { dao.insert(shortcut("com.chat", "old", cellX = 0).copy(containerId = DOCK, cellY = 0)) }
         resolver.missing["com.chat"] = setOf("old")
 
         val removed = repo.removeMissingShortcuts("com.chat", userSerial = 0)
@@ -244,7 +244,7 @@ class HomeProfilesLayoutTest {
     @Test fun aShortcutStillOnAnotherProfileStaysInThePinnedSet() = runTest {
         val here = dao.insert(shortcut("com.chat", "new", cellX = 0))
         inHomeProfile(2) {
-            dao.insert(shortcut("com.chat", "new", cellX = 0))
+            dao.insert(shortcut("com.chat", "new", cellX = 0).copy(containerId = HomeItemEntity.DOCK))
             dao.insert(shortcut("com.chat", "group", cellX = 1))
         }
 
@@ -265,7 +265,7 @@ class HomeProfilesLayoutTest {
         dao.insert(app("com.mail", 0))
         dao.insert(app("com.phone", 0, container = DOCK))
         dao.insert(widget("com.clock", 11, cellX = 0))
-        dao.insert(shortcut("com.chat", "new", cellX = 1))
+        dao.insert(shortcut("com.chat", "new", cellX = 1).copy(containerId = DOCK, cellY = 0))
         dao.insert(HomeItemEntity(page = 1, cellX = 0, cellY = 0, spanX = 4, spanY = 2, builtinType = HomeItemEntity.BUILTIN_SMARTSPACE))
 
         repo.copyProfile(from = 1, to = 2)

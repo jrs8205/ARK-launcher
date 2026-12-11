@@ -9,6 +9,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -51,6 +53,7 @@ import org.arkikeskus.launcher.model.folderStyle
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.SearchResult
 import org.arkikeskus.launcher.model.SearchResults
+import org.arkikeskus.launcher.ui.AppShortcuts
 import org.arkikeskus.launcher.ui.AppLaunch
 import org.arkikeskus.launcher.ui.DockTarget
 import org.arkikeskus.launcher.ui.HomeDragController
@@ -101,8 +104,8 @@ data class AppDrawerUiState(
     /** The home profile this state is of: what the drawer asks of the home layout is asked for this one. */
     val homeProfileId: Long = org.arkikeskus.launcher.model.HomeProfile.FIRST_ID,
     val dockKeys: Set<String> = emptySet(),
-    /** Folders in the dock: slots taken like [dockKeys]' apps. */
-    val dockFolders: Int = 0,
+    /** Resolved slots of this profile, in the order home shows or will show them. */
+    val shownDockIds: List<Long> = emptyList(),
     /** Visible dock capacity — the drawer hides "Add to dock" once this many entries exist. */
     val dockColumns: Int = 4,
     val homeKeys: Set<String> = emptySet(),
@@ -194,6 +197,32 @@ class AppDrawerViewModel @Inject constructor(
         _notices.trySend(notice)
     }
 
+    private val drawnDock = MutableStateFlow<Pair<Long, List<Long>>?>(null)
+
+    fun setDrawnDock(profile: Long, rowIds: List<Long>?) {
+        drawnDock.value = rowIds?.let { profile to it }
+    }
+
+    /** Rows arrive in slot order from the active profile. A disabled shortcut still occupies its slot. */
+    private suspend fun storedDockIds(items: List<HomeItemEntity>, apps: List<AppItem>, columns: Int): List<Long> {
+        val appKeys = apps.mapTo(HashSet()) { it.key }
+        val slots = ArrayList<Long>(columns)
+        for (row in items) {
+            if (row.containerId != HomeItemEntity.DOCK) continue
+            val resolved = when {
+                row.isFolder -> true
+                row.isApp -> row.key in appKeys
+                row.isShortcut -> withContext(Dispatchers.IO) {
+                    AppShortcuts.find(context, row.packageName, row.shortcutId!!, row.userSerial) != null
+                }
+                else -> false
+            }
+            if (resolved) slots.add(row.id)
+            if (slots.size == columns) break
+        }
+        return slots
+    }
+
     private val query = MutableStateFlow("")
     private val selectedTabFlow = MutableStateFlow(DrawerTab.Personal)
 
@@ -225,27 +254,25 @@ class AppDrawerViewModel @Inject constructor(
      */
     private val kept: StateFlow<AppDrawerUiState> = combine(
         appRepository.apps,
-        query,
         // The settings and the home rows of ONE home profile: around a switch the two are for a moment of
         // two profiles, and such a combination never gets here (the dock's columns of one profile against
         // the dock rows of another). The drawer's folders and the folders' own icons come with it, of the
         // same profile: joined on later from flows of their own, one profile's folders showed for a moment
         // under the other's id, and a folder opened in that moment was taken for the other profile's.
         homeProfileContent(settingsRepository, homeLayoutRepository),
-    ) { apps, q, content ->
+        drawnDock,
+    ) { apps, content, dock ->
         val settings = content.settings
         val homeItems = content.layout.items
-        // Dock rows whose app was uninstalled don't render in the dock (HomeViewModel drops them),
-        // so they must not count toward its visible capacity either; a dock folder always does.
-        val installed = apps.mapTo(HashSet()) { it.key }
-        val dockRows = homeItems.filter { it.containerId == HomeItemEntity.DOCK }
+        val shown = dock?.takeIf { settings.dockEnabled && it.first == settings.homeProfileId }?.second
+            ?: storedDockIds(homeItems, apps, settings.dockColumns)
+        val shownIds = shown.toSet()
         val state = AppDrawerUiState(
             apps = apps,
-            query = q,
             columns = settings.drawerColumns,
             homeProfileId = settings.homeProfileId,
-            dockKeys = dockRows.filter { it.isApp && it.key in installed }.mapTo(LinkedHashSet()) { it.key },
-            dockFolders = dockRows.count { it.isFolder },
+            dockKeys = homeItems.filter { it.containerId == HomeItemEntity.DOCK && it.isApp && it.id in shownIds }.mapTo(LinkedHashSet()) { it.key },
+            shownDockIds = shown,
             dockColumns = settings.dockColumns,
             // Only apps placed directly on home (not folder rows or apps inside folders).
             homeKeys = homeItems
@@ -253,7 +280,7 @@ class AppDrawerViewModel @Inject constructor(
                 .map { it.key }
                 .toSet(),
             // The apps on the home surface as shown: pages, home folders, and the dock as HomeViewModel shows it.
-            onHomeKeys = homeSurfaceKeys(homeItems, installed, settings.dockEnabled, settings.dockColumns),
+            onHomeKeys = homeSurfaceKeys(homeItems, if (settings.dockEnabled) shownIds else emptySet()),
             hideHomeApps = settings.hideHomeAppsFromDrawer,
             showLabels = settings.showDrawerLabels,
             showFolderNames = settings.showDrawerFolderNames,
@@ -284,8 +311,8 @@ class AppDrawerViewModel @Inject constructor(
             folderStyle = settings.folderStyle(),
         )
         OfOneProfile(state, content.drawerFolders, content.folderIcons)
-    }.combine(notificationBadgeRepository.badges) { own, badges ->
-        own.copy(state = own.state.copy(badges = badges))
+    }.combine(query.combine(notificationBadgeRepository.badges, ::Pair)) { own, (q, badges) ->
+        own.copy(state = own.state.copy(query = q, badges = badges))
     }.let { base ->
         combine(
             base,
@@ -512,8 +539,11 @@ class AppDrawerViewModel @Inject constructor(
     }
 
     /** "Add to dock" of the app's menu, for the home profile [profile] ([onLayoutOf]). */
-    fun addToDock(appItem: AppItem, profile: Long) =
-        viewModelScope.launch { onLayoutOf(profile) { homeLayoutRepository.addToDock(appItem) } }
+    fun addToDock(appItem: AppItem, profile: Long, shownIds: List<Long> = uiState.value.shownDockIds) = viewModelScope.launch {
+        onHomeOf(profile) { settings ->
+            if (shownIds.size < settings.dockColumns) homeLayoutRepository.addToDockAt(appItem)
+        }
+    }
 
     /**
      * A drawer icon released on the dock at [target] (see [HomeDragController.dockTargetAt]): onto a
@@ -526,27 +556,14 @@ class AppDrawerViewModel @Inject constructor(
      * written in a step that read the profile again, a switch between the two folded the icon with another
      * profile's app.
      */
-    fun dropOnDock(appItem: AppItem, target: DockTarget, folderName: String, profile: Long) = viewModelScope.launch {
+    fun dropOnDock(appItem: AppItem, target: DockTarget, folderName: String, profile: Long, drawnIds: List<Long> = emptyList()) = viewModelScope.launch {
         onLayoutOf(profile) {
-            val apps = appRepository.apps.first()
-            val byKey = apps.associateBy { it.key }
-            val shownKeys = apps.mapTo(HashSet()) { it.key }
-            val columns = settingsRepository.settings.first().dockColumns
-            val shown = homeLayoutRepository.homeItems.first()
-                .filter { it.containerId == HomeItemEntity.DOCK && (it.isFolder || it.key in shownKeys) }
-                .sortedWith(compareBy({ it.page }, { it.cellY }, { it.cellX }))
-                .take(columns)
-            val onto = (target as? DockTarget.Onto)?.let { shown.getOrNull(it.index) }
-            val ontoApp = onto?.takeIf { it.isApp }?.let { byKey[it.key] }
-            when {
-                onto?.isFolder == true -> homeLayoutRepository.addToDockFolder(appItem, onto.id, fromContainer = null)
-                ontoApp != null -> homeLayoutRepository.createDockFolder(ontoApp, appItem, fromContainer = null, name = folderName)
-                else -> {
-                    val index = when (target) {
-                        is DockTarget.Between -> target.index
-                        is DockTarget.Onto -> target.index
-                    }
-                    homeLayoutRepository.addToDockAt(appItem, index, shownKeys)
+            when (target) {
+                is DockTarget.Onto -> drawnIds.getOrNull(target.index)?.let {
+                    homeLayoutRepository.dropAppOnDockTile(appItem, null, it, folderName)
+                }
+                is DockTarget.Between -> if (drawnIds.size < settingsRepository.settings.first().dockColumns) {
+                    homeLayoutRepository.addToDockAt(appItem, target.index, drawnIds)
                 }
             }
         }
