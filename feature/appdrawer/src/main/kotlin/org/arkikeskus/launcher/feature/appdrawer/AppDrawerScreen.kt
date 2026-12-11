@@ -341,8 +341,9 @@ fun AppDrawerScreen(
     val surface = drawerSurface(uiState.backgroundColor, uiState.backgroundOpacity, uiState.wallpaper != null, uiState.pictureDim)
     val drawerBackground = surface.tint?.let { Color(it) }
     val behindDrawer = uiState.wallpaper?.luminanceFor(windowAspect) ?: behindLuminance
+    val drawerPaint = surface.paint?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
     val textIsDark = drawerTextIsDark(
-        surface.paint?.let { Color(it) } ?: MaterialTheme.colorScheme.surface,
+        drawerPaint,
         surface.opacity,
         behindDrawer,
     )
@@ -535,6 +536,7 @@ fun AppDrawerScreen(
             bounds = card.second,
             columns = uiState.folderColumns,
             style = uiState.folderStyle,
+            backdrop = shownDrawerSurface(drawerPaint, surface.opacity, behindDrawer).toArgb(),
             badges = badges,
             badgeShowCount = uiState.notificationDotCount,
             badgeScale = uiState.notificationDotScale,
@@ -557,7 +559,6 @@ fun AppDrawerScreen(
             folder = openFolder,
             candidateApps = edited.folderCandidates,
             columns = edited.folderColumns,
-            labelColor = edited.folderStyle.labelColor,
             badges = badges,
             badgeShowCount = edited.notificationDotCount,
             badgeScale = edited.notificationDotScale,
@@ -1371,8 +1372,9 @@ internal fun DrawerFolderCard(
     bounds: Rect,
     /** Icons per row (Settings > Folders > Folder columns, shared with the home screen's folders). */
     columns: Int,
-    /** App names, icon size and row spacing (Settings > Folders); the card keeps the drawer's own colour. */
+    /** App names, icon size, row spacing and the drawer folder's colours. */
     style: org.arkikeskus.launcher.model.FolderStyle,
+    backdrop: Int,
     badges: Map<String, Int>,
     badgeShowCount: Boolean,
     badgeScale: Float,
@@ -1392,7 +1394,7 @@ internal fun DrawerFolderCard(
     val iconSize = iconSizeForCell((width - 16.dp) / columns, 56.dp * LocalIconScale.current * style.iconScale)
     // The drawer's palette (the user's colour) for the card AND its texts: the popup is its own window, where the
     // system palette would otherwise paint a light card under this palette's light text (round 11).
-    val palette = LocalExpressivePalette.current
+    val palette = folderCardPalette(LocalExpressivePalette.current, style, backdrop)
     // Every row is one height (a name's lines are reserved whether it wraps or not), so the list can show
     // whole rows only: never an icon without its name at the card's edge.
     val labelScale = LocalAppLabelScale.current
@@ -1401,8 +1403,9 @@ internal fun DrawerFolderCard(
         appRowHeightPx(iconSize, style.showLabels, labelScale, labelFontFactor(fontScale), labelLines, verticalPadding = 10.dp * style.spacing)
     }
     val scroll = rememberScrollState()
-    // The card is a window of its own: the long-press delay setting is applied again for its apps' hold.
-    AnchoredPopupCard(
+    // A selected colour equal to the theme surface would otherwise receive its elevation tint.
+    val useTonalElevation = style.backgroundColor == null && style.backgroundOpacity == 1f && LocalTonalElevationEnabled.current
+    CompositionLocalProvider(LocalTonalElevationEnabled provides useTonalElevation) { AnchoredPopupCard(
         anchor = anchor, preferAbove = preferAbove, onDismiss = onDismiss, width = width, palette = palette,
         // The title stays in place and the apps scroll under it.
         scrolls = false,
@@ -1470,7 +1473,7 @@ internal fun DrawerFolderCard(
             }
             }
         }
-    } }
+    } } }
 }
 
 /** The test tag of the grid of apps in a drawer folder's editor. */
@@ -1487,7 +1490,6 @@ internal fun DrawerFolderMembers(
     badgeScale: Float,
     onAppClick: (AppItem) -> Unit,
     onRemoveApp: (AppItem) -> Unit,
-    labelColor: Int? = null,
 ) {
     // Every row is one height (a name's lines are reserved whether it wraps or not) and the grid is three
     // of them tall at most, whatever the text size: it never ends between an icon and its name.
@@ -1513,7 +1515,7 @@ internal fun DrawerFolderMembers(
         items(items = apps, key = { it.key }) { app ->
             AppIcon(
                 appItem = app,
-                labelColor = labelColor?.let(::Color) ?: MaterialTheme.colorScheme.onSurface,
+                labelColor = MaterialTheme.colorScheme.onSurface,
                 iconSize = iconSize,
                 showLabel = true,
                 reserveLabelLines = true,
@@ -1552,7 +1554,6 @@ private fun LayoutCoordinates.boundsInRootOf(host: View): Rect {
 private fun DrawerFolderSheet(
     folder: DrawerFolderUi,
     candidateApps: List<AppItem>,
-    labelColor: Int?,
     /** Icons per row of the member grid (Settings > Folders > Folder columns). */
     columns: Int,
     badges: Map<String, Int>,
@@ -1607,7 +1608,7 @@ private fun DrawerFolderSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                DrawerFolderMembers(folder.apps, columns, badges, badgeShowCount, badgeScale, onAppClick, onRemoveApp, labelColor)
+                DrawerFolderMembers(folder.apps, columns, badges, badgeShowCount, badgeScale, onAppClick, onRemoveApp)
             }
             Spacer(Modifier.height(12.dp))
             // What fills and orders the folder on one line, what removes it on a line of its own, as in a home

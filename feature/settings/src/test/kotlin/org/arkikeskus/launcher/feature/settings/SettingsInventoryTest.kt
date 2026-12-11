@@ -162,6 +162,8 @@ class SettingsInventoryTest {
             "F4" to "settings_folder_color", "F5" to "settings_folder_opacity", "F6" to "settings_folder_label_color",
             "A18" to "settings_drawer_folders", "A19" to "settings_new_drawer_folder",
             "A20" to "settings_sort_drawer_folders", "A21" to "settings_mix_drawer_folders",
+            "F8" to "settings_drawer_folder_color", "F9" to "settings_drawer_folder_opacity",
+            "F10" to "settings_drawer_folder_label_color",
             "H18" to "settings_show_weather", "C1" to "settings_clock_widget_color",
             "C2" to "settings_clock_widget_opacity", "C3" to "settings_clock_widget_text_size",
             "C6" to "settings_clock_widget_show_date", "C7" to "settings_clock_widget_show_alarm",
@@ -208,7 +210,7 @@ class SettingsInventoryTest {
      *  and "Folder appearance"). They are on one, named for all of them, and the two name switches say whose names. */
     @Test fun everyFolderSettingIsOnTheFoldersPage() {
         fun idsOf(category: SettingsCategory) = SettingsIndex.entries.filter { it.category == category }.map { it.id }
-        val folderRows = listOf("H5", "A5", "H6", "F7", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21")
+        val folderRows = listOf("H5", "A5", "H6", "F7", "F1", "F2", "F3", "F4", "F5", "F6", "A18", "A19", "A20", "A21", "F8", "F9", "F10")
 
         assertThat(idsOf(SettingsCategory.FOLDERS)).containsExactlyElementsIn(folderRows).inOrder()
         assertThat(idsOf(SettingsCategory.HOME)).containsNoneIn(folderRows)

@@ -331,6 +331,9 @@
     <string name="settings_profile_row_mark">Asetetaan erikseen joka profiilille</string>
     <string name="settings_drawer_open_haptic">Värinä, kun sovellusvalikko avautuu</string>
     <string name="settings_folder_label_color">Nimien väri kansioissa</string>
+    <string name="settings_drawer_folder_color">Sovellusvalikon kansion taustaväri</string>
+    <string name="settings_drawer_folder_opacity">Sovellusvalikon kansion taustan peittävyys</string>
+    <string name="settings_drawer_folder_label_color">Nimien väri sovellusvalikon kansioissa</string>
     <string name="settings_dock_top_space">Tila dockin yläpuolella</string>
     <string name="settings_dock_side_space">Tila dockin sivuilla</string>
     <string name="settings_dock_drawer_button">Sovellusvalikon painike</string>

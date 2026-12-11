@@ -331,6 +331,9 @@
     <string name="settings_profile_row_mark">Set separately for each profile</string>
     <string name="settings_drawer_open_haptic">Vibrate when the app drawer opens</string>
     <string name="settings_folder_label_color">Label colour in folders</string>
+    <string name="settings_drawer_folder_color">App drawer folder background colour</string>
+    <string name="settings_drawer_folder_opacity">App drawer folder background opacity</string>
+    <string name="settings_drawer_folder_label_color">Label colour in app drawer folders</string>
     <string name="settings_dock_top_space">Space above the dock</string>
     <string name="settings_dock_side_space">Space at the sides of the dock</string>
     <string name="settings_dock_drawer_button">App drawer button</string>

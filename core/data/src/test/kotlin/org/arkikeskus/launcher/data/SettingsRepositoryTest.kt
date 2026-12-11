@@ -35,6 +35,36 @@ class SettingsRepositoryTest {
         assertThat(restored).containsEntry("dock_drawer_button", "middle")
     }
 
+    @Test fun drawerFolderProfilePreferencesRoundTripAsIntegers() = runTest {
+        val values = mapOf("drawer_folder_color" to 0xff123456L, "drawer_folder_opacity" to 65L,
+            "drawer_folder_label_color" to 0xff123457L)
+        val repository = newRepository()
+        repository.importRaw(values)
+        for ((key, value) in values) {
+            assertThat(repository.exportRaw()).containsEntry(key, value.toInt())
+            assertThat(org.arkikeskus.launcher.data.profile.HomeProfileKeys.PER_PROFILE).contains(key)
+        }
+    }
+
+    @Test fun theDrawerFolderOpacityIsClampedWhenReadingAnOlderStore() = runTest {
+        val store = InMemoryDataStore()
+        val key = intPreferencesKey("drawer_folder_opacity")
+        val repo = SettingsRepository(store)
+        for ((stored, expected) in listOf(-5 to 20, 125 to 100, 63 to 65)) {
+            store.edit { it[key] = stored }
+            assertThat(repo.settings.first().drawerFolderOpacity).isEqualTo(expected)
+        }
+    }
+
+    @Test fun drawerFolderOpacityRoundsClampsAndDefaultsOnRestore() = runTest {
+        val repo = newRepository()
+        for ((value, expected) in listOf(62L to 60, 63L to 65, Long.MAX_VALUE to 100, -1L to 20, "bad" to 100)) {
+            repo.importRaw(mapOf("drawer_folder_opacity" to value))
+            assertThat(repo.settings.first().drawerFolderOpacity).isEqualTo(expected)
+        }
+    }
+
+
     @Test fun movingAPinToAnAlreadyLinkedTileKeepsTheNameTheUserChose() = runTest {
         val repo = newRepository()
         val source = PinnedPerson("person:1", "Sari", number = "123")

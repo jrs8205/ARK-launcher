@@ -331,6 +331,9 @@
     <string name="settings_profile_row_mark">Für jedes Profil einzeln festgelegt</string>
     <string name="settings_drawer_open_haptic">Beim Öffnen des App-Drawers vibrieren</string>
     <string name="settings_folder_label_color">Beschriftungsfarbe in Ordnern</string>
+    <string name="settings_drawer_folder_color">Hintergrundfarbe der Ordner im App-Drawer</string>
+    <string name="settings_drawer_folder_opacity">Deckkraft des Ordnerhintergrunds im App-Drawer</string>
+    <string name="settings_drawer_folder_label_color">Beschriftungsfarbe in Ordnern im App-Drawer</string>
     <string name="settings_dock_top_space">Abstand über dem Dock</string>
     <string name="settings_dock_side_space">Seitlicher Abstand am Dock</string>
     <string name="settings_dock_drawer_button">Taste für den App-Drawer</string>

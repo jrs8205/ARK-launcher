@@ -339,6 +339,9 @@
     <string name="settings_profile_row_mark">Задаётся отдельно для каждого профиля</string>
     <string name="settings_drawer_open_haptic">Вибрация при открытии списка приложений</string>
     <string name="settings_folder_label_color">Цвет названий в папках</string>
+    <string name="settings_drawer_folder_color">Цвет фона папок в списке приложений</string>
+    <string name="settings_drawer_folder_opacity">Непрозрачность фона папок в списке приложений</string>
+    <string name="settings_drawer_folder_label_color">Цвет названий в папках списка приложений</string>
     <string name="settings_dock_top_space">Отступ над док-панелью</string>
     <string name="settings_dock_side_space">Боковые отступы док-панели</string>
     <string name="settings_dock_drawer_button">Кнопка списка приложений</string>

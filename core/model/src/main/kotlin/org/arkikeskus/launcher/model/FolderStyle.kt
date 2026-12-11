@@ -26,6 +26,12 @@ fun LauncherSettings.folderStyle(): FolderStyle = FolderStyle(
     labelColor = folderLabelColor,
 )
 
+fun LauncherSettings.drawerFolderStyle(): FolderStyle = folderStyle().copy(
+    backgroundColor = drawerFolderColor,
+    backgroundOpacity = drawerFolderOpacity / 100f,
+    labelColor = drawerFolderLabelColor,
+)
+
 /** The relative luminance (0 = black, 1 = white) of an ARGB colour; its alpha is not part of it. */
 fun argbLuminance(argb: Int): Float {
     fun channel(shift: Int): Double {

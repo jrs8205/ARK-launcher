@@ -477,7 +477,7 @@ internal fun PopupCardContent(
             shape = groupShape(GroupPosition.Only),
             color = cardColor,
             tonalElevation = 3.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = if (cardColor.alpha >= 1f) 10.dp else 0.dp,
             modifier = Modifier.width(width),
         ) {
             Column(

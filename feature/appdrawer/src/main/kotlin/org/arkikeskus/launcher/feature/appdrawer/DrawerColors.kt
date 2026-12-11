@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import org.arkikeskus.launcher.model.FolderStyle
+import org.arkikeskus.launcher.model.contentIsDarkOn
 import androidx.compose.ui.graphics.luminance
 import org.arkikeskus.launcher.designsystem.theme.currentBasePalette
 import org.arkikeskus.launcher.ui.expressive.DarkExpressivePalette
@@ -171,6 +174,18 @@ internal fun drawerExpressivePalette(
     )
 }
 
+internal fun shownDrawerSurface(surface: Color, opacity: Float, behindLuminance: Float): Color {
+    val grey = srgbGrey(behindLuminance)
+    return surface.copy(alpha = opacity.coerceIn(0f, 1f)).compositeOver(Color(grey, grey, grey))
+}
+
+internal fun folderCardPalette(palette: ExpressivePalette, style: FolderStyle, backdrop: Int): ExpressivePalette {
+    if (style.backgroundColor == null && style.backgroundOpacity == 1f) return palette
+    val argb = style.backgroundColor ?: palette.surfaceHi.toArgb()
+    val ink = if (contentIsDarkOn(argb, style.backgroundOpacity, backdrop)) Color.Black else Color.White
+    return palette.copy(surfaceHi = Color(argb).copy(alpha = style.backgroundOpacity), text = ink, dim = ink)
+}
+
 /** The search field's fill, the colour of what is on it (its text, its hint, its cursor and its clear button), and
  *  its text selection: the handles, and the highlight behind selected text. */
 internal data class SearchFieldColors(
@@ -206,8 +221,7 @@ internal fun drawerSearchFieldColors(
 ): SearchFieldColors {
     if (opacity >= 1f) return searchFieldColors(palette.container, palette.onContainer, shown = palette.container, accent)
     val container = palette.container.copy(alpha = opacity.coerceIn(SEARCH_FIELD_MIN_OPACITY, 1f))
-    val grey = srgbGrey(behindLuminance)
-    val drawer = surface.copy(alpha = opacity.coerceIn(0f, 1f)).compositeOver(Color(grey, grey, grey))
+    val drawer = shownDrawerSurface(surface, opacity, behindLuminance)
     val shown = container.compositeOver(drawer)
     return searchFieldColors(container, if (darkReadsBetter(shown.luminance())) Color.Black else Color.White, shown, accent)
 }

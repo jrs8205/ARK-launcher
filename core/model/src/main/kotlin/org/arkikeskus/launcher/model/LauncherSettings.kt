@@ -235,6 +235,9 @@ data class LauncherSettings(
     val clockShowEvents: Boolean = true,
     val clockDateFormat: ClockDateFormat = ClockDateFormat.AUTOMATIC,
     val folderLabelColor: Int? = null,
+    val drawerFolderColor: Int? = null,
+    val drawerFolderOpacity: Int = 100,
+    val drawerFolderLabelColor: Int? = null,
     val dockTopSpace: Int = DEFAULT_DOCK_TOP_SPACE,
     val dockSideSpace: Int = DEFAULT_DOCK_SIDE_SPACE,
     val dockDrawerButton: DockDrawerButton = DockDrawerButton.OFF,
@@ -298,6 +301,8 @@ data class LauncherSettings(
         const val DEFAULT_DOCK_TOP_SPACE = 26
         const val DEFAULT_DOCK_SIDE_SPACE = 14
         const val MAX_DOCK_SPACE = 48
+
+        fun drawerFolderPercent(value: Long): Int = (value.coerceIn(20L, 100L).toInt() + 2) / 5 * 5
 
         /** The sliders use even dp. Clamp a backup's full-width number before narrowing it. */
         fun dockSpace(value: Long): Int = value.coerceIn(0, MAX_DOCK_SPACE.toLong()).toInt() / 2 * 2

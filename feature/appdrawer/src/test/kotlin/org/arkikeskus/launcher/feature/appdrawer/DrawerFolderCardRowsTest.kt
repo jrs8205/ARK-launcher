@@ -2,12 +2,17 @@ package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
 import android.os.Process
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -43,18 +48,24 @@ class DrawerFolderCardRowsTest {
     private fun folderOf(names: List<String>) =
         DrawerFolderUi(id = 1, name = "Tools", apps = names.mapIndexed { i, name -> AppItem("com.app$i", "Main", user, 0L, name) })
 
+    private var themeSurface = androidx.compose.ui.graphics.Color.Unspecified
+    private var defaultInk = androidx.compose.ui.graphics.Color.Unspecified
+    private val backdrop = androidx.compose.runtime.mutableIntStateOf(android.graphics.Color.BLACK)
     private val style = androidx.compose.runtime.mutableStateOf(FolderStyle())
 
-    private fun show(folder: DrawerFolderUi, labelLines: Int = 1) {
+    private fun show(folder: DrawerFolderUi, labelLines: Int = 1, modifier: Modifier = Modifier) {
         compose.setContent {
             LauncherTheme {
                 CompositionLocalProvider(LocalAppLabelLines provides labelLines) {
-                    Box(Modifier.fillMaxSize()) {
+                    themeSurface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                    defaultInk = org.arkikeskus.launcher.ui.expressive.LocalExpressivePalette.current.text
+                    Box(modifier.fillMaxSize()) {
                         DrawerFolderCard(
                             folder = folder,
                             bounds = Rect(left = 20f, top = 40f, right = 100f, bottom = 120f),
                             columns = 4,
                             style = style.value,
+                            backdrop = backdrop.intValue,
                             badges = emptyMap(),
                             badgeShowCount = false,
                             badgeScale = 1f,
@@ -95,24 +106,65 @@ class DrawerFolderCardRowsTest {
     @Test fun cardMemberColourCanBeSetAndCleared() {
         show(folderOf(listOf("Mail")))
         val initial = memberColor("Mail")
+        assertThat(initial).isEqualTo(defaultInk)
+        assertThat(memberColor("Tools")).isEqualTo(defaultInk)
         style.value = FolderStyle(labelColor = android.graphics.Color.MAGENTA)
         assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
         style.value = FolderStyle()
         assertThat(memberColor("Mail")).isEqualTo(initial)
     }
 
-    @Test fun editorMembersUseTheFolderColour() {
+    @Test fun theSameTranslucentFolderChoosesInkOverTheDrawersLightAndDarkBackdrops() {
+        style.value = FolderStyle(backgroundColor = android.graphics.Color.GRAY, backgroundOpacity = 0.2f)
+        show(folderOf(listOf("Mail")))
+        assertThat(memberColor("Tools")).isEqualTo(androidx.compose.ui.graphics.Color.White)
+        backdrop.intValue = android.graphics.Color.WHITE
+        assertThat(memberColor("Tools")).isEqualTo(androidx.compose.ui.graphics.Color.Black)
+        assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Black)
+        style.value = style.value.copy(labelColor = android.graphics.Color.MAGENTA)
+        assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
+        assertThat(memberColor("Tools")).isEqualTo(androidx.compose.ui.graphics.Color.Black)
+    }
+
+    @Test fun theTranslucentFolderHasAnEvenFillFromEdgeToMiddle() {
+        backdrop.intValue = android.graphics.Color.WHITE
+        style.value = FolderStyle(backgroundColor = android.graphics.Color.GREEN, backgroundOpacity = 0.6f)
+        show(folderOf(listOf("Mail")), modifier = Modifier.background(Color.White))
+        val pixels = compose.onNodeWithTag(DRAWER_FOLDER_CARD_TAG).captureToImage().toPixelMap()
+        // The only app is on the left. Both samples are over the empty part of the same row.
+        val y = pixels.height / 2
+        assertWithMessage("card fill near its right edge").that(pixels[pixels.width - 2, y])
+            .isEqualTo(pixels[pixels.width / 2, y])
+    }
+
+    @Test fun thePaintedCardUsesTheChosenFillAndLetsTheBackdropThrough() {
+        val green = android.graphics.Color.rgb(24, 208, 55)
+        style.value = FolderStyle(backgroundColor = green)
+        show(folderOf(listOf("Mail")))
+        fun fill() = compose.onNodeWithTag(DRAWER_FOLDER_CARD_TAG).captureToImage().toPixelMap().let {
+            it[it.width * 3 / 4, it.height / 2]
+        }
+        val solid = fill()
+        assertThat(solid.green).isWithin(0.02f).of(208f / 255)
+        assertThat(solid.red).isWithin(0.02f).of(24f / 255)
+        style.value = FolderStyle(backgroundColor = green, backgroundOpacity = 0.2f)
+        assertThat(fill()).isNotEqualTo(solid)
+        style.value = FolderStyle(backgroundColor = themeSurface.toArgb())
+        val sameAsSurface = fill()
+        assertThat(sameAsSurface.red).isWithin(0.01f).of(themeSurface.red)
+        assertThat(sameAsSurface.green).isWithin(0.01f).of(themeSurface.green)
+    }
+
+
+    @Test fun editorMembersKeepTheirSurfaceColour() {
+        var surfaceInk = androidx.compose.ui.graphics.Color.Unspecified
         compose.setContent {
             LauncherTheme {
-                DrawerFolderMembers(folderOf(listOf("Mail")).apps, 4, emptyMap(), false, 1f, {}, {},
-                    labelColor = style.value.labelColor)
+                surfaceInk = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                DrawerFolderMembers(folderOf(listOf("Mail")).apps, 4, emptyMap(), false, 1f, {}, {})
             }
         }
-        val initial = memberColor("Mail")
-        style.value = FolderStyle(labelColor = android.graphics.Color.MAGENTA)
-        assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
-        style.value = FolderStyle()
-        assertThat(memberColor("Mail")).isEqualTo(initial)
+        assertThat(memberColor("Mail")).isEqualTo(surfaceInk)
     }
 
     @Test fun aFullFolderShowsWholeRows() {

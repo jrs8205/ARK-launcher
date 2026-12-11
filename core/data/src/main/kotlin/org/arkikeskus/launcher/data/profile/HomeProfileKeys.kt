@@ -37,6 +37,7 @@ object HomeProfileKeys {
         // The layout's own settings (the rows themselves carry their profile in the database).
         "home_page", "home_page_count", "folder_icons",
         "dock_top_space", "dock_side_space", "dock_drawer_button", "folder_label_color",
+        "drawer_folder_color", "drawer_folder_opacity", "drawer_folder_label_color",
         // Grids.
         "home_columns", "home_rows", "dock_enabled", "dock_columns", "drawer_columns", "folder_columns",
         // The app drawer's content.

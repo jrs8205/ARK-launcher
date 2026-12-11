@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import kotlin.math.roundToInt
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -143,5 +144,24 @@ private fun DrawerFolderRows(s: LauncherSettings, lists: SettingsLists, actions:
             s.mixDrawerFolders,
             actions::setMixDrawerFolders,
         )
+    }
+    SettingRow("F8") {
+        CardColorRow(
+            title = stringResource(R.string.settings_drawer_folder_color),
+            selected = s.drawerFolderColor,
+            onPick = actions::setDrawerFolderColor,
+        )
+    }
+    SettingRow("F9") {
+        ScaleSliderRow(
+            label = stringResource(R.string.settings_drawer_folder_opacity),
+            value = s.drawerFolderOpacity / 100f,
+            onValueChange = { actions.setDrawerFolderOpacity((it * 100).roundToInt()) },
+            valueRange = SettingsRepository.MIN_CARD_OPACITY..1f,
+            valueText = percentReadout(),
+        )
+    }
+    SettingRow("F10") {
+        LabelColorRow(s.drawerFolderLabelColor, explainWallpaper = false, title = R.string.settings_drawer_folder_label_color, onPick = actions::setDrawerFolderLabelColor)
     }
 }

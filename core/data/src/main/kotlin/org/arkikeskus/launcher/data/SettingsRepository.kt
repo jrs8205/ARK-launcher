@@ -128,6 +128,9 @@ class SettingsRepository @Inject constructor(
             clockShowAlarm = p[Keys.CLOCK_SHOW_ALARM] ?: true,
             clockShowEvents = p[Keys.CLOCK_SHOW_EVENTS] ?: true,
             clockDateFormat = ClockDateFormat.fromId(p[Keys.CLOCK_DATE_FORMAT]),
+            drawerFolderColor = p[Keys.DRAWER_FOLDER_COLOR],
+            drawerFolderOpacity = LauncherSettings.drawerFolderPercent((p[Keys.DRAWER_FOLDER_OPACITY] ?: 100).toLong()),
+            drawerFolderLabelColor = p[Keys.DRAWER_FOLDER_LABEL_COLOR],
             folderLabelColor = p[Keys.FOLDER_LABEL_COLOR],
             drawerBackgroundOpacity = (p[Keys.DRAWER_OPACITY] ?: LauncherSettings.DEFAULT_DRAWER_BACKGROUND).coerceIn(0f, 1f),
             showPageIndicator = p[Keys.SHOW_PAGE_INDICATOR] ?: true,
@@ -665,6 +668,18 @@ class SettingsRepository @Inject constructor(
     suspend fun setClockShowEvents(value: Boolean) = edit { it[Keys.CLOCK_SHOW_EVENTS] = value }
     suspend fun setClockDateFormat(value: ClockDateFormat) = edit { it[Keys.CLOCK_DATE_FORMAT] = value.id }
 
+    suspend fun setDrawerFolderColor(value: Int?) = edit {
+        if (value == null) it.remove(Keys.DRAWER_FOLDER_COLOR) else it[Keys.DRAWER_FOLDER_COLOR] = value
+    }
+
+    suspend fun setDrawerFolderOpacity(value: Int) = edit {
+        it[Keys.DRAWER_FOLDER_OPACITY] = LauncherSettings.drawerFolderPercent(value.toLong())
+    }
+
+    suspend fun setDrawerFolderLabelColor(value: Int?) = edit {
+        if (value == null) it.remove(Keys.DRAWER_FOLDER_LABEL_COLOR) else it[Keys.DRAWER_FOLDER_LABEL_COLOR] = value
+    }
+
     suspend fun setFolderLabelColor(value: Int?) = edit {
         if (value == null) it.remove(Keys.FOLDER_LABEL_COLOR) else it[Keys.FOLDER_LABEL_COLOR] = value
     }
@@ -1049,6 +1064,8 @@ class SettingsRepository @Inject constructor(
                     name in FLOAT_KEYS -> if (value is Number) prefs[floatPreferencesKey(name)] = value.toFloat()
                     name == Keys.DOCK_TOP_SPACE.name || name == Keys.DOCK_SIDE_SPACE.name ->
                         if (value is Number) prefs[intPreferencesKey(name)] = LauncherSettings.dockSpace(value.toLong())
+                    name == Keys.DRAWER_FOLDER_OPACITY.name ->
+                        if (value is Number) prefs[Keys.DRAWER_FOLDER_OPACITY] = LauncherSettings.drawerFolderPercent(value.toLong())
                     name in INT_KEYS -> if (value is Number) prefs[intPreferencesKey(name)] = value.toInt()
                     // Unknown key (e.g. a newer version's setting) — fall back to the JSON type.
                     value is Boolean -> prefs[booleanPreferencesKey(name)] = value
@@ -1150,6 +1167,9 @@ class SettingsRepository @Inject constructor(
         val CLOCK_SHOW_ALARM = booleanPreferencesKey("clock_show_alarm")
         val CLOCK_SHOW_EVENTS = booleanPreferencesKey("clock_show_events")
         val CLOCK_DATE_FORMAT = stringPreferencesKey("clock_date_format")
+        val DRAWER_FOLDER_COLOR = intPreferencesKey("drawer_folder_color")
+        val DRAWER_FOLDER_OPACITY = intPreferencesKey("drawer_folder_opacity")
+        val DRAWER_FOLDER_LABEL_COLOR = intPreferencesKey("drawer_folder_label_color")
         val FOLDER_LABEL_COLOR = intPreferencesKey("folder_label_color")
         val DRAWER_OPACITY = floatPreferencesKey("drawer_opacity")
         val SHOW_PAGE_INDICATOR = booleanPreferencesKey("show_page_indicator")
@@ -1299,7 +1319,7 @@ class SettingsRepository @Inject constructor(
             "smartspace_background_opacity", "smartspace_text_scale", "home_glass_opacity",
         )
         val INT_KEYS = setOf(
-            "dock_top_space", "dock_side_space", "folder_label_color",
+            "dock_top_space", "dock_side_space", "folder_label_color", "drawer_folder_color", "drawer_folder_opacity", "drawer_folder_label_color",
             "automatic_home_labels",
             "dock_columns", "dock_bottom_spacing", "home_columns", "home_rows", "drawer_columns", "app_label_color",
             "home_page", "home_page_count", "folder_columns", "drawer_background_color", "drawer_label_color",

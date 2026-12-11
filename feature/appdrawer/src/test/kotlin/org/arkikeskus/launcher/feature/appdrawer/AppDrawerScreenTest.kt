@@ -560,6 +560,14 @@ class AppDrawerScreenTest {
     }
 
     /** A Telegram request after 1.0.4: the folder card follows the folder appearance settings (app names off). */
+    @Test fun homeFolderInkDoesNotReachTheDrawerCard() {
+        whileTheMainLooperTurns { wiring.settingsRepository.setFolderLabelColor(android.graphics.Color.MAGENTA) }
+        show()
+        awaitState("the drawer reads its profile") { it.apps.any { app -> app.packageName == mailApp } }
+        assertThat(viewModel.uiState.value.folderStyle.labelColor).isNull()
+    }
+
+
     @Test fun theFolderCardFollowsTheFolderAppearanceSettings() {
         val members = listOf(mailApp, mapsApp)
         val id = whileTheMainLooperTurns { wiring.settingsRepository.createDrawerFolder("Tools") }
@@ -890,6 +898,44 @@ class AppDrawerScreenTest {
         whileTheMainLooperTurns { wiring.settingsRepository.addAppsToDrawerFolder(id, keys) }
         awaitState("the folder holds the two") { it.folders.firstOrNull()?.apps?.size == 2 }
         settle()
+    }
+
+    @Config(qualifiers = "en-w400dp-h720dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun theOpenDrawerFolderPaintsItsStoredColoursOverTheActualDrawer() {
+        val green = android.graphics.Color.rgb(24, 208, 55)
+        val store = wiring.settingsRepository
+        whileTheMainLooperTurns {
+            store.setDrawerFolderColor(green)
+            store.setDrawerFolderLabelColor(android.graphics.Color.MAGENTA)
+            store.setDrawerBackgroundColor(android.graphics.Color.BLACK)
+            store.setDrawerBackgroundOpacity(1f)
+        }
+        showWithFilledFolder()
+        compose.onNodeWithText("Tools").performClick()
+        settle()
+        val member = viewModel.uiState.value.folders.single().apps.first { it.packageName == mailApp }.label
+        val card = compose.onNodeWithTag(DRAWER_FOLDER_CARD_TAG)
+        val fill = card.captureToImage().toPixelMap().let { it[it.width - 12, it.height / 2] }
+        assertThat(fill.green).isWithin(0.02f).of(208f / 255)
+        assertThat(fill.red).isWithin(0.02f).of(24f / 255)
+        fun ink(label: String): Color {
+            val node = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(DRAWER_FOLDER_CARD_TAG)),
+                useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+            return results.single().layoutInput.style.color
+        }
+        whileTheMainLooperTurns { store.setDrawerFolderOpacity(20) }
+        awaitState("the translucent card") { it.folderStyle.backgroundOpacity == 0.2f }
+        settle()
+        assertThat(ink("Tools")).isEqualTo(Color.White)
+        assertThat(ink(member)).isEqualTo(Color.Magenta)
+        whileTheMainLooperTurns { store.setDrawerBackgroundColor(android.graphics.Color.WHITE) }
+        awaitState("the light drawer") { it.backgroundColor == android.graphics.Color.WHITE }
+        settle()
+        assertThat(ink("Tools")).isEqualTo(Color.Black)
+        assertThat(ink(member)).isEqualTo(Color.Magenta)
     }
 
     /** A finger down on the folder's tile until the hold completes; it stays down. */

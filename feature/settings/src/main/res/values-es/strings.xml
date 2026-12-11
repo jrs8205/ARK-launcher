@@ -335,6 +335,9 @@
     <string name="settings_profile_row_mark">Se ajusta por separado en cada perfil</string>
     <string name="settings_drawer_open_haptic">Vibrar al abrir el cajón de aplicaciones</string>
     <string name="settings_folder_label_color">Color de los nombres en las carpetas</string>
+    <string name="settings_drawer_folder_color">Color de fondo de las carpetas del cajón de aplicaciones</string>
+    <string name="settings_drawer_folder_opacity">Opacidad del fondo de las carpetas del cajón de aplicaciones</string>
+    <string name="settings_drawer_folder_label_color">Color de los nombres en las carpetas del cajón de aplicaciones</string>
     <string name="settings_dock_top_space">Espacio encima del dock</string>
     <string name="settings_dock_side_space">Espacio a los lados del dock</string>
     <string name="settings_dock_drawer_button">Botón del cajón de aplicaciones</string>

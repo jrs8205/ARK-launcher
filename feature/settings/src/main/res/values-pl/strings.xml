@@ -339,6 +339,9 @@
     <string name="settings_profile_row_mark">Ustawiane osobno dla każdego profilu</string>
     <string name="settings_drawer_open_haptic">Wibruj przy otwieraniu szuflady aplikacji</string>
     <string name="settings_folder_label_color">Kolor nazw w folderach</string>
+    <string name="settings_drawer_folder_color">Kolor tła folderów w szufladzie aplikacji</string>
+    <string name="settings_drawer_folder_opacity">Krycie tła folderów w szufladzie aplikacji</string>
+    <string name="settings_drawer_folder_label_color">Kolor nazw w folderach szuflady aplikacji</string>
     <string name="settings_dock_top_space">Odstęp nad Dockiem</string>
     <string name="settings_dock_side_space">Odstęp po bokach Docka</string>
     <string name="settings_dock_drawer_button">Przycisk szuflady aplikacji</string>

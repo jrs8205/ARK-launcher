@@ -335,6 +335,9 @@
     <string name="settings_profile_row_mark">Réglé séparément pour chaque profil</string>
     <string name="settings_drawer_open_haptic">Vibrer à l’ouverture de la liste des applications</string>
     <string name="settings_folder_label_color">Couleur des libellés dans les dossiers</string>
+    <string name="settings_drawer_folder_color">Couleur de fond des dossiers de la liste des applications</string>
+    <string name="settings_drawer_folder_opacity">Opacité du fond des dossiers de la liste des applications</string>
+    <string name="settings_drawer_folder_label_color">Couleur des libellés dans les dossiers de la liste des applications</string>
     <string name="settings_dock_top_space">Espace au-dessus du dock</string>
     <string name="settings_dock_side_space">Espace sur les côtés du dock</string>
     <string name="settings_dock_drawer_button">Bouton de la liste des applications</string>

@@ -113,6 +113,27 @@ class BackupProfilesTest {
         dao.insert(shortcut("com.chat", "work-only", cellX = 1))
     }
 
+    @Test fun drawerFolderColoursFollowTheProfileThroughTheBackupFile() = runTest {
+        settings.setDrawerFolderColor(101)
+        settings.setDrawerFolderOpacity(35)
+        settings.setDrawerFolderLabelColor(102)
+        store.create("Work", copyOf = null)
+        store.setActive(2)
+        val fresh = settings.settings.first()
+        assertThat(fresh.drawerFolderColor).isNull()
+        assertThat(fresh.drawerFolderOpacity).isEqualTo(100)
+        assertThat(fresh.drawerFolderLabelColor).isNull()
+        store.setActive(1)
+        val document = BackupCodec.decode(BackupCodec.encode(repo().exportDocument(0, "test")))
+        store.setActive(2)
+        repo().restoreDocument(document, installed)
+        val restored = settings.settings.first()
+        assertThat(restored.drawerFolderColor).isEqualTo(101)
+        assertThat(restored.drawerFolderOpacity).isEqualTo(35)
+        assertThat(restored.drawerFolderLabelColor).isEqualTo(102)
+    }
+
+
     @Test fun aRestoreLeavesOneProfile() = runTest {
         twoProfiles()
 

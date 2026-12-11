@@ -232,6 +232,9 @@ internal class SettingsViewModel @Inject constructor(
     override fun setClockShowAlarm(value: Boolean) = update { repository.setClockShowAlarm(value) }
     override fun setClockShowEvents(value: Boolean) = update { repository.setClockShowEvents(value) }
     override fun setClockDateFormat(value: ClockDateFormat) = update { repository.setClockDateFormat(value) }
+    override fun setDrawerFolderColor(value: Int?) = update { repository.setDrawerFolderColor(value) }
+    override fun setDrawerFolderOpacity(value: Int) = update { repository.setDrawerFolderOpacity(value) }
+    override fun setDrawerFolderLabelColor(value: Int?) = update { repository.setDrawerFolderLabelColor(value) }
     override fun setFolderLabelColor(value: Int?) = update { repository.setFolderLabelColor(value) }
     override fun setDrawerBackgroundOpacity(value: Float) = update { repository.setDrawerBackgroundOpacity(value) }
     override fun setShowPageIndicator(value: Boolean) = update { repository.setShowPageIndicator(value) }

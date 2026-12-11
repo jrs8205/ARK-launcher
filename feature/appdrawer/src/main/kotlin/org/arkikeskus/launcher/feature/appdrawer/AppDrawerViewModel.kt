@@ -49,7 +49,7 @@ import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.search.SearchAggregator
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.LauncherSettings
-import org.arkikeskus.launcher.model.folderStyle
+import org.arkikeskus.launcher.model.drawerFolderStyle
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.SearchResult
 import org.arkikeskus.launcher.model.SearchResults
@@ -308,7 +308,7 @@ class AppDrawerViewModel @Inject constructor(
             sortDrawerFolders = settings.sortDrawerFolders,
             mixDrawerFolders = settings.mixDrawerFolders,
             folderColumns = settings.folderColumns,
-            folderStyle = settings.folderStyle(),
+            folderStyle = settings.drawerFolderStyle(),
         )
         OfOneProfile(state, content.drawerFolders, content.folderIcons)
     }.combine(query.combine(notificationBadgeRepository.badges, ::Pair)) { own, (q, badges) ->
