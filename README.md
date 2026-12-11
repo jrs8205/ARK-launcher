@@ -111,10 +111,10 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   instead. On the home screen a pencil opens its editor, in the drawer a hold on the folder does. A drawer
   folder can be dragged to the home screen, where a copy of it is made. The apps of a folder can be sorted
   A–Z in its editor, on the home screen and in the drawer.
-- **Pinned shortcuts in folders**: a web page pinned from the browser, a chat or any other pinned shortcut
-  can be dragged into a folder on the home screen or in the dock, or onto another icon to make one. It
-  starts from the folder's card, can be reordered and dragged out again, and a hold on it offers its own
-  icon and **Remove from folder**.
+- **Pinned shortcuts in the dock and in folders**: a web page pinned from the browser, a chat or any other
+  pinned shortcut can be dragged into the dock as a tile of its own, into a folder on the home screen or in
+  the dock, or onto another icon to make one. It starts from where it is, can be reordered and dragged
+  out again; a hold on it offers its own icon, and inside a folder also **Remove from folder**.
 - **Notification dots / badges** (via a notification-listener service; dot or Nova-style count).
 - **People widget**: messages, missed calls and mail grouped by person as tiles, with optional
   batch delivery that holds others' messages in the launcher's widgets, badges and status bar until
@@ -168,7 +168,7 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   drawer, folder columns, the app drawer's own folders and their order, where a home screen folder opens (by
   its icon or in the middle of the screen), and what an open folder looks like: app names, icon size, row spacing, a
   background colour and opacity of your own (the text turns dark or light to match) and a **label colour**
-  for the apps inside.
+  for the apps inside, chosen separately for the home screen's folders and the app drawer's.
 - **Clock and weather widget look** — background colour and opacity, text size, and a weather icon
   that is standard, colourful or animated, in three sizes, with a moon by night. The temperature is in
   Fahrenheit where the region uses it. The date, the next alarm and the calendar events can each be
