@@ -493,6 +493,58 @@ class HomeShortcutDropTest {
         assertThat(rows().single { it.id == 17L }.containerId).isEqualTo(DOCK)
     }
 
+    @Test fun ownGridIconOpensSettings() {
+        show(own = true)
+        compose.onNodeWithText("Maps").performTouchInput { click() }
+        assertThat(settingsOpened).isEqualTo(1)
+        assertThat(DockLaunchRecorder.launched).isEmpty()
+    }
+
+    @Test fun ownDockIconOpensSettings() {
+        show(own = true)
+        compose.onNodeWithText("Camera").performTouchInput { click() }
+        assertThat(settingsOpened).isEqualTo(1)
+        assertThat(DockLaunchRecorder.launched).isEmpty()
+    }
+
+    @Test fun ownHomeFolderChildOpensSettings() = checkOwnFolder(false)
+
+    @Test fun ownDockFolderChildOpensSettings() = checkOwnFolder(true)
+
+    private fun checkOwnFolder(inDock: Boolean) {
+        show(own = true, dockFolder = inDock)
+        openFolder()
+        compose.onNode(hasAnyAncestor(hasTestTag("folderCard")) and androidx.compose.ui.test.hasText("Maps"))
+            .performTouchInput { click() }
+        assertThat(settingsOpened).isEqualTo(1)
+        assertThat(DockLaunchRecorder.launched).isEmpty()
+    }
+
+
+    @Test fun ownLeftEdgeTargetOpensSettings() {
+        installFakeApp(context, context.packageName, "Launcher", "Main")
+        whileTheMainLooperTurns { wiring.settingsRepository.setLeftSwipeAppKey("${context.packageName}/Main/0") }
+        show(own = true)
+        compose.waitUntil(5_000) { vm.leftSwipeAvailable.value }
+        val grid = drag.gridBounds
+        root().performTouchInput {
+            val from = Offset(grid.left + 2f, grid.center.y)
+            down(from)
+            moveTo(from + Offset(grid.width * 0.6f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertThat(settingsOpened).isEqualTo(1)
+        assertThat(DockLaunchRecorder.launched).isEmpty()
+    }
+
+    @Test fun anotherDockAppStillStarts() {
+        show()
+        compose.onNodeWithText("Camera").performTouchInput { click() }
+        assertThat(DockLaunchRecorder.launched).containsExactly("camera")
+        assertThat(settingsOpened).isEqualTo(0)
+    }
+
     @Test fun aFastSwipeOnADockPageDrivesTheDrawer() {
         show(dockPage = true)
         val from = center("Dock page")

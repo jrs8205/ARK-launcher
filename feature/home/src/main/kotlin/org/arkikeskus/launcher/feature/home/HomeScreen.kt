@@ -336,7 +336,9 @@ private fun HomeScreenOfProfile(
     var menuTarget by remember { mutableStateOf<AppMenuTarget?>(null) }
     // A tapped app opens with a zoom from its icon (AppLaunchSources).
     val launchSources = LocalAppLaunchSources.current
-    val launchApp: (AppItem) -> Unit = { app -> viewModel.launch(app, launchSources?.take(app)) }
+    val launchApp: (AppItem) -> Unit = { app ->
+        if (app.packageName == context.packageName) onOpenSettings() else viewModel.launch(app, launchSources?.take(app))
+    }
     // An icon's menu opens as the icon lifts; pulling the icon on closes it (issue #12).
     DismissWhenDragMoves(dragController) { menuTarget = null }
     var renameTarget by remember { mutableStateOf<AppItem?>(null) }
