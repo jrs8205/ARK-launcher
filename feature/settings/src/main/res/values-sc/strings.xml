@@ -9,10 +9,10 @@
     <string name="settings_weather_app">Unu tocu in su mèteu aberit</string>
     <string name="settings_network_place_names">Nùmene de su logu dae internet</string>
     <string name="settings_network_place_names_desc">Si su telèfonu non resesset a agatare a sa sola su nùmene de sa bidda tua, lu chircat in BigDataCloud. Su servìtziu retzit sa positzione tua aprossimativa.</string>
-    <string name="settings_swipe_up_drawer">Trìsina in susu → aplicatziones</string>
-    <string name="settings_swipe_down_notif">Trìsina in bassu → notìficas</string>
-    <string name="settings_folder_swipe_first_app">Trìsina in susu subra de una cartella → sa prima aplicatzione sua</string>
-    <string name="settings_folder_swipe_first_app_desc">Petzi in s\'ischermu printzipale. Aberit sa prima aplicatzione in s\'òrdine pròpiu de sa cartella; torra a ordinare sa cartella pro nde seletzionare un\'àtera. Cun custa optzione disativada, una trisinadura in susu dae una cartella aberit s\'elencu de sas aplicatziones comente in totue.</string>
+    <string name="settings_swipe_up_drawer">Trìsina cara a susu → aplicatziones</string>
+    <string name="settings_swipe_down_notif">Trìsina cara a giosso → notìficas</string>
+    <string name="settings_folder_swipe_first_app">Trìsina cara a susu subra de una cartella → sa prima aplicatzione sua</string>
+    <string name="settings_folder_swipe_first_app_desc">Petzi in s\'ischermu printzipale. Aberit sa prima aplicatzione in s\'òrdine pròpiu de sa cartella; torra a ordinare sa cartella pro nd\'isseberare un\'àtera. Cun custa optzione disativada, una trisinadura cara a susu dae una cartella aberit s\'elencu de sas aplicatziones comente in totue.</string>
     <string name="settings_dock">Istanga de sas aplicatziones</string>
     <string name="settings_dock_show">Ammustra s\'istanga de sas aplicatziones</string>
     <string name="settings_dock_icons">Nùmeru de iconas in s\'istanga de sas aplicatziones</string>
@@ -113,7 +113,7 @@
     <string name="settings_permission_location">Positzione</string>
     <string name="settings_drawer_search">Ammustra sa chirca</string>
     <string name="settings_drawer_search_bottom">Chirca e aplicatziones prus impreadas in bassu</string>
-    <string name="settings_drawer_search_bottom_desc">A tiru de su pòddighe mannu. Cando si mustrant totu e duas, sas aplicatziones prus impreadas sunt deretu subra de su campu de chirca.</string>
+    <string name="settings_drawer_search_bottom_desc">A tiru de su pòddighe mannu. Cando sunt ammustradas totu sas duas, sas aplicatziones prus impreadas sunt deretu subra de su campu de chirca.</string>
     <string name="settings_hide_private_space">Cua s\'Ispàtziu privadu cando est blocadu</string>
     <string name="settings_hide_private_space_desc">Cando est blocadu, s\'ischeda Privadu no est ammustrada. Iscrie «Ispàtziu privadu» in sa chirca de su calàsciu de sas aplicatziones pro l\'abèrrere.</string>
     <string name="settings_hide_private_space_needs_search">Bisòngiat su campu de chirca de su calàsciu de sas aplicatziones: un\'Ispàtziu privadu cuadu s\'aberit dae cue.</string>
@@ -127,7 +127,7 @@
     </plurals>
     <string name="settings_unhide">Ammustra</string>
     <string name="settings_new_drawer_folder">Crea una cartella in su calàsciu de sas aplicatziones</string>
-    <string name="settings_new_drawer_folder_desc">Creat una cartella bòida in ue podes mòvere aplicatziones</string>
+    <string name="settings_new_drawer_folder_desc">Creat una cartella bòida a ue podes mòvere aplicatziones</string>
     <string name="settings_drawer_folder_created">Cartella creada in su calàsciu de sas aplicatziones</string>
     <string name="drawer_folder_default">Cartella</string>
     <string name="settings_sort_drawer_folders">Òrdina sas cartellas A–Z</string>
@@ -195,7 +195,7 @@
     <string name="settings_lock_desktop">Bloca s\'iscrivania</string>
     <string name="settings_hide_status_bar">Cua s\'istanga de istadu de sistema (ischermu intreu)</string>
     <string name="settings_hide_navigation_bar">Cua s\'istanga de navigatzione de sistema</string>
-    <string name="settings_hide_navigation_bar_desc">Ischermu printzipale e calàsciu de sas aplicatziones. Trìsina in susu dae s\'oru de bassu pro l\'ammustrare pro unu momentu.</string>
+    <string name="settings_hide_navigation_bar_desc">Ischermu printzipale e calàsciu de sas aplicatziones. Trìsina cara a susu dae s\'oru de bassu pro l\'ammustrare pro unu momentu.</string>
     <string name="settings_status_bar">Istanga de istadu (rellògiu, bateria, signale)</string>
     <string name="settings_status_bar_scrim">Iscuridade de s\'isfundu de s\'istanga de istadu</string>
     <string name="settings_frequent_apps">Aplicatziones prus impreadas</string>
@@ -330,25 +330,25 @@
     <string name="settings_profile_editing">Profilu in modìfica: %1$s</string>
     <string name="settings_profile_row_mark">Impostadu a parte pro cada profilu</string>
     <string name="settings_drawer_open_haptic">Vibra cando s\'aberit su calàsciu de sas aplicatziones</string>
-    <string name="settings_folder_label_color">Colore de sos nùmenes in sas cartellas</string>
+    <string name="settings_folder_label_color">Colore de sas etichetas in sas cartellas</string>
     <string name="settings_drawer_folder_color">Colore de isfundu de sas cartellas de su calàsciu de sas aplicatziones</string>
     <string name="settings_drawer_folder_opacity">Opatzidade de s\'isfundu de sas cartellas de su calàsciu de sas aplicatziones</string>
-    <string name="settings_drawer_folder_label_color">Colore de sos nùmenes in sas cartellas de su calàsciu de sas aplicatziones</string>
-    <string name="settings_dock_top_space">Ispàtziu in subra de s\'istanga de sas aplicatziones</string>
-    <string name="settings_dock_side_space">Ispàtziu a sos costados de s\'istanga de sas aplicatziones</string>
+    <string name="settings_drawer_folder_label_color">Colore de sas etichetas in sas cartellas de su calàsciu de sas aplicatziones</string>
+    <string name="settings_dock_top_space">Ispàtziu subra de s\'istanga de sas aplicatziones</string>
+    <string name="settings_dock_side_space">Ispàtziu laterale de s\'istanga de sas aplicatziones</string>
     <string name="settings_dock_drawer_button">Butone de su calàsciu de sas aplicatziones</string>
     <string name="settings_dock_drawer_button_off">Disativadu</string>
     <string name="settings_dock_drawer_button_start">A su cumintzu</string>
     <string name="settings_dock_drawer_button_middle">In mesu</string>
     <string name="settings_dock_drawer_button_end">A sa fine</string>
     <string name="settings_folder_open">Abertura de sas cartellas</string>
-    <string name="settings_folder_open_by_icon">A canta de s’icona</string>
-    <string name="settings_folder_open_middle">In mesu de s’ischermu</string>
+    <string name="settings_folder_open_by_icon">Acanta de s\'icona</string>
+    <string name="settings_folder_open_middle">In mesu de s\'ischermu</string>
     <string name="settings_clock_widget_show_date">Ammustra sa data</string>
-    <string name="settings_clock_widget_show_alarm">Ammustra s’isvèllia imbeniente</string>
+    <string name="settings_clock_widget_show_alarm">Ammustra s\'isvèllia imbeniente</string>
     <string name="settings_clock_widget_show_events">Ammustra sos eventos de su calendàriu</string>
     <string name="settings_clock_widget_date_format">Formadu de sa data</string>
     <string name="settings_clock_widget_date_automatic">Automàticu</string>
     <string name="settings_clock_widget_date_short">Curtzu</string>
-    <string name="settings_clock_widget_date_numbers">In nùmeros</string>
+    <string name="settings_clock_widget_date_numbers">Numèricu</string>
 </resources>
