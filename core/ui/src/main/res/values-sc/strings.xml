@@ -16,8 +16,8 @@
     <string name="popup_widgets">Trastos</string>
     <string name="edit_title">Modìfica</string>
     <string name="edit_icon_hint">Toca s\'icona pro la cambiare</string>
-    <string name="edit_swipe_up">Sa trisinadura in susu aberit</string>
-    <string name="edit_swipe_down">Sa trisinadura in bassu aberit</string>
+    <string name="edit_swipe_up">Sa trisinadura cara a susu aberit</string>
+    <string name="edit_swipe_down">Sa trisinadura cara a giosso aberit</string>
     <string name="edit_swipe_up_none">Nudda</string>
     <string name="edit_swipe_up_none_option">Nudda (sa trisinadura de semper)</string>
     <string name="icon_change">Càmbia s\'icona</string>

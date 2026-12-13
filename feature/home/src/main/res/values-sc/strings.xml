@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_open_drawer_hint">Trìsina in susu pro abèrrere sas aplicatziones</string>
+    <string name="home_open_drawer_hint">Trìsina cara a susu pro abèrrere sas aplicatziones</string>
     <string name="onboarding_title">Ti damus su benebènnidu a ARK-Launcher</string>
-    <string name="onboarding_text">Imposta ARK-Launcher comente aviadore de aplicatziones predefinidu pro cumintzare. A pustis trìsina in susu pro abèrrere sas aplicatziones tuas, e mantene incarcadu unu logu bòidu pro lòmpere a sas impostatziones.</string>
+    <string name="onboarding_text">Imposta ARK-Launcher comente aviadore de aplicatziones predefinidu pro cumintzare. A pustis trìsina cara a susu pro abèrrere sas aplicatziones tuas, e mantene incarcadu unu logu bòidu pro lòmpere a sas impostatziones.</string>
     <string name="onboarding_set_default">Imposta comente aviadore de aplicatziones predefinidu</string>
     <string name="default_reminder_not_now">Como nono</string>
     <string name="widget_builtin_section">ARK-Launcher</string>
@@ -59,8 +59,8 @@
     <string name="onboarding_welcome_text">Un\'ischermu printzipale pulidu, lestru e personalizàbile. In antis de totu, impostemus unas cantas cosas.</string>
     <string name="onboarding_default_done">Aviadore de aplicatziones predefinidu ativu</string>
     <string name="onboarding_gestures_title">Gestos</string>
-    <string name="onboarding_gesture_up">Trìsina in susu – totu sas aplicatziones tuas</string>
-    <string name="onboarding_gesture_down">Trìsina in bassu – notìficas</string>
+    <string name="onboarding_gesture_up">Trìsina cara a susu – totu sas aplicatziones tuas</string>
+    <string name="onboarding_gesture_down">Trìsina cara a giosso – notìficas</string>
     <string name="onboarding_gesture_hold">Mantene incarcadu unu logu bòidu – impostatziones e trastos</string>
     <string name="onboarding_perms_title">Permissos</string>
     <string name="onboarding_perms_text">ARK-Launcher funtzionat mègius cun custos permissos. Los podes cambiare cando cheres in sas impostatziones de sistema.</string>
@@ -173,6 +173,6 @@
     <string name="profile_switch_refused">No est istadu possìbile cambiare su profilu.</string>
     <string name="profile_switch_missing">Custu profilu no esistit prus.</string>
     <string name="home_dock_apps">Aplicatziones</string>
-    <string name="home_options_lock">Bloca s’ischermu printzipale</string>
-    <string name="home_options_unlock">Isbloca s’ischermu printzipale</string>
+    <string name="home_options_lock">Bloca s\'iscrivania</string>
+    <string name="home_options_unlock">Isbloca s\'iscrivania</string>
 </resources>
