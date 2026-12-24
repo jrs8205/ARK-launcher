@@ -133,7 +133,7 @@
     <string name="settings_sort_drawer_folders">Òrdina sas cartellas A–Z</string>
     <string name="settings_sort_drawer_folders_desc">Sas cartellas de su calàsciu de sas aplicatziones in òrdine alfabèticu. Cun custa optzione disativada abarrat s\'òrdine tuo.</string>
     <string name="settings_mix_drawer_folders">Cartellas in mesu de sas aplicatziones A–Z</string>
-    <string name="settings_mix_drawer_folders_desc">Sas cartellas de su calàsciu de sas aplicatziones si ponent in s\'elencu de sas aplicatziones segundu su nùmene, imbetzes de istare in cabu.</string>
+    <string name="settings_mix_drawer_folders_desc">Sas cartellas de su calàsciu de sas aplicatziones si ponent in s\'elencu de sas aplicatziones segundu su nùmene, imbetzes de istare in pitzos.</string>
     <string name="settings_drawer_folders">Cartellas in su calàsciu de sas aplicatziones</string>
     <string name="settings_drawer_folders_empty">Peruna cartella pro como</string>
     <string name="settings_folder_name">Nùmene de sa cartella</string>
@@ -207,7 +207,7 @@
     <string name="settings_permission_usage_not_granted">Non cuntzèdidu. Bisòngiat petzi pro «Conta sas aplicatziones abertas in àteros logos».</string>
     <string name="settings_hide_home_apps">Cua sas aplicatziones chi sunt in s\'ischermu printzipale</string>
     <string name="settings_hide_home_apps_desc">Sas aplicatziones postas in s\'ischermu printzipale, in sas cartellas suas o in s\'istanga de sas aplicatziones essint dae s\'elencu. Sa chirca las agatat su matessi.</string>
-    <string name="settings_drawer_open_top">Aberi semper in cabu</string>
+    <string name="settings_drawer_open_top">Aberi semper dae pitzos</string>
     <string name="settings_backup">Còpia de seguresa</string>
     <string name="settings_double_tap_lock">Toca duas bortas pro blocare s\'ischermu</string>
     <string name="settings_double_tap_lock_grant">Cuntzede su permissu de atzessibilidade</string>
@@ -285,9 +285,9 @@
     <string name="base_colour_orange">Arantzu</string>
     <string name="base_colour_blue">Biaitu</string>
     <string name="base_colour_green">Birde</string>
-    <string name="base_colour_violet">Viola</string>
+    <string name="base_colour_violet">Tanadu</string>
     <string name="base_colour_rose">Rosa</string>
-    <string name="base_colour_teal">Birde petròliu</string>
+    <string name="base_colour_teal">Turchesu</string>
     <string name="base_colour_yellow">Grogu</string>
     <string name="base_colour_red">Ruju</string>
     <string name="base_colour_black">Nieddu</string>
@@ -342,7 +342,7 @@
     <string name="settings_dock_drawer_button_middle">In mesu</string>
     <string name="settings_dock_drawer_button_end">A sa fine</string>
     <string name="settings_folder_open">Abertura de sas cartellas</string>
-    <string name="settings_folder_open_by_icon">Acanta de s\'icona</string>
+    <string name="settings_folder_open_by_icon">A curtzu a s\'icona</string>
     <string name="settings_folder_open_middle">In mesu de s\'ischermu</string>
     <string name="settings_clock_widget_show_date">Ammustra sa data</string>
     <string name="settings_clock_widget_show_alarm">Ammustra s\'isvèllia imbeniente</string>
