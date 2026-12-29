@@ -1,6 +1,7 @@
 package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
+import androidx.compose.ui.unit.dp
 import android.os.Process
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -124,6 +125,45 @@ class DrawerFolderCardRowsTest {
         style.value = style.value.copy(labelColor = android.graphics.Color.MAGENTA)
         assertThat(memberColor("Mail")).isEqualTo(androidx.compose.ui.graphics.Color.Magenta)
         assertThat(memberColor("Tools")).isEqualTo(androidx.compose.ui.graphics.Color.Black)
+    }
+
+    // Inspect the layers of the real popup. A window capture flattens the rounded corners
+    // against its backdrop even when the row has no elevation.
+    private fun assertPopupElevation(text: String) {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        compose.runOnIdle {
+            val elevations = generateSequence(node.layoutInfo.coordinates) { it.parentCoordinates }
+                .mapNotNull { coordinates ->
+                    val layer = org.robolectric.util.ReflectionHelpers.getField<Any?>(coordinates, "layer")
+                        ?: return@mapNotNull null
+                    org.robolectric.util.ReflectionHelpers.getField<androidx.compose.ui.graphics.layer.GraphicsLayer>(
+                        layer, "graphicsLayer",
+                    ).shadowElevation
+                }.toList()
+            assertThat(elevations).contains(with(compose.density) { 10.dp.toPx() })
+        }
+    }
+
+    @Test fun theOpaqueDrawerFolderCastsAShadow() {
+        style.value = FolderStyle(backgroundColor = android.graphics.Color.GREEN, backgroundOpacity = 1f)
+        show(folderOf(listOf("Mail")))
+        assertPopupElevation("Mail")
+    }
+
+    @Test fun theOpaqueAppMenuCastsAShadow() {
+        compose.setContent {
+            LauncherTheme {
+                org.arkikeskus.launcher.ui.AppActionPopup(
+                    app = folderOf(listOf("Mail")).apps.single(),
+                    anchor = androidx.compose.ui.unit.IntOffset(200, 200),
+                    preferAbove = false,
+                    actions = listOf(org.arkikeskus.launcher.ui.PopupAction("App info") {}),
+                    onDismiss = {},
+                    shortcutsOf = { emptyList() },
+                )
+            }
+        }
+        assertPopupElevation("App info")
     }
 
     @Test fun theTranslucentFolderHasAnEvenFillFromEdgeToMiddle() {
