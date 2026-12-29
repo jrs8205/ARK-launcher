@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,14 +31,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.ui.component.PickedIcon
 
 /**
- * The icon editor of something that has no name to edit: a pinned shortcut (issue #23, a browser's
- * web shortcut dressed from an icon pack). The Edit dialog's icon half: the icon as it would show
- * ([icon] picked, else [original] as the app pinned it) with a tap to the picker, [label] under it,
- * Save → [onSave] with the picked icon (null = the original), Reset → [onReset], Cancel.
+ * The shortcut's current name and picture. Null leaves an unchanged name alone; a blank restores
+ * the publisher's name. Reset restores both.
  *
  * Imported-but-unsaved pictures are discarded on leaving the composition, as in [EditAppDialog]: the
  * home screen also takes the dialog away without a word to it (HOME pressed).
@@ -44,11 +47,12 @@ fun EditIconDialog(
     label: String,
     icon: CustomIcon?,
     original: @Composable (Dp) -> Unit,
-    onSave: (CustomIcon?) -> Unit,
+    onSave: (String?, CustomIcon?) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val choices by rememberUpdatedState(LocalIconChoices.current)
+    var name by rememberSaveable(label) { mutableStateOf(label) }
     var picked by remember(label, icon) { mutableStateOf(icon) }
     var picking by remember { mutableStateOf(false) }
     val imported = remember { mutableStateListOf<CustomIcon>() }
@@ -62,9 +66,15 @@ fun EditIconDialog(
     }
     AlertDialog(
         onDismissRequest = { leave(icon) },
+        // Give the name field a single width throughout measurement, even on narrow windows.
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = 24.dp),
         title = { Text(stringResource(R.string.edit_title)) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
                 val changeIcon = stringResource(R.string.icon_change)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -87,12 +97,17 @@ fun EditIconDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.rename_label)) },
+                )
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(picked)
+                onSave(name.takeIf { it.trim() != label }, picked)
                 leave(picked)
             }) { Text(stringResource(R.string.rename_save)) }
         },

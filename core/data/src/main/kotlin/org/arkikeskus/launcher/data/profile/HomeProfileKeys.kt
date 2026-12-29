@@ -88,7 +88,7 @@ object HomeProfileKeys {
         // Search and weather, and how "most used" is counted.
         "count_system_usage", "search_contacts", "search_hidden_apps", "show_weather", "network_place_names", "weather_app_key",
         // The apps' own names, icons and swipe actions: the same app looks the same in every profile.
-        "hidden_apps", "custom_labels", "custom_icons", "shortcut_icons", "swipe_up_apps", "swipe_down_apps",
+        "hidden_apps", "custom_labels", "custom_icons", "shortcut_icons", "shortcut_labels", "swipe_up_apps", "swipe_down_apps",
         // Settings' own state and this phone's bookkeeping.
         "collapsed_settings_sections", "default_layout_seeded", "onboarding_done",
         "default_reminder_dismissed", "first_run_fresh",

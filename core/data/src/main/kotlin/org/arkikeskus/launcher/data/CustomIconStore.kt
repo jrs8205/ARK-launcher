@@ -34,9 +34,9 @@ class CustomIconStore @Inject constructor(
     }
 
     /** [key] is a [ShortcutIconKey] (issue #23). */
-    suspend fun setShortcutIcon(key: String, icon: CustomIcon?) {
+    suspend fun setShortcutIcon(key: String, icon: CustomIcon?, label: String? = null, changeLabel: Boolean = false) {
         val old = settings.shortcutIcons.first()[key]
-        settings.setShortcutIcon(key, icon)
+        settings.editShortcut(key, icon, label, changeLabel)
         dropReplaced(old, icon)
     }
 

@@ -163,7 +163,7 @@ class HomeProfileRepository @Inject constructor(
                     for ((pkg, shortcutId, serial) in gone.shortcuts) {
                         if (pkg != packageName || serial != userSerial || shortcutId in left) continue
                         val key = ShortcutIconKey.of(pkg, shortcutId, serial)
-                        if (key in settings.shortcutIcons.first()) settings.setShortcutIcon(key, null)
+                        settings.editShortcut(key, null, null, changeLabel = true)
                     }
                 } catch (e: CancellationException) {
                     throw e

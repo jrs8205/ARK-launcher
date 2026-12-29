@@ -639,10 +639,10 @@ class HomeViewModel @Inject constructor(
         // A new cache generation re-runs this with the same rows, re-resolving what was invalidated.
         homeProfileContent(settingsRepository, homeLayoutRepository).combine(shortcutCache.generation) { content, _ -> content },
         appRepository.apps,
-        settingsRepository.shortcutIcons,
+        settingsRepository.shortcutChoices,
         notificationBadgeRepository.badges,
         settingsRepository.swipeUpApps.combine(settingsRepository.swipeDownApps) { up, down -> up to down },
-    ) { content, apps, shortcutIcons, badges, (swipeUpApps, swipeDownApps) ->
+    ) { content, apps, (shortcutIcons, shortcutLabels), badges, (swipeUpApps, swipeDownApps) ->
         val settings = content.settings
         val homeItems = content.layout.items
         val folderIcons = content.folderIcons
@@ -655,9 +655,10 @@ class HomeViewModel @Inject constructor(
         fun shortcut(row: HomeItemEntity): PlacedShortcut? {
             val id = row.shortcutId ?: return null
             val resolved = resolvedShortcuts[row.id] ?: return null
-            return PlacedShortcut(row.id, row.packageName, id, row.userSerial, resolved.label, resolved.icon,
+            val key = ShortcutIconKey.of(row.packageName, id, row.userSerial)
+            return PlacedShortcut(row.id, row.packageName, id, row.userSerial, shortcutLabels[key] ?: resolved.label, resolved.icon,
                 resolved.enabled, resolved.disabledMessage, row.page, row.cellX, row.cellY,
-                shortcutIcons[ShortcutIconKey.of(row.packageName, id, row.userSerial)])
+                shortcutIcons[key])
         }
         fun folder(row: HomeItemEntity, page: Int): PlacedFolder {
             val members = childrenByFolder[row.id].orEmpty()
@@ -845,7 +846,7 @@ class HomeViewModel @Inject constructor(
             for (pin in removed) {
                 if (shortcutIconStaysAfterRemoval(pin.removedShortcutId, pin)) continue
                 try {
-                    customIcons.setShortcutIcon(ShortcutIconKey.of(owner.first, pin.removedShortcutId, owner.second), null)
+                    customIcons.setShortcutIcon(ShortcutIconKey.of(owner.first, pin.removedShortcutId, owner.second), null, changeLabel = true)
                 } catch (failure: IOException) {
                     Log.w("HomeViewModel", "Could not clear the removed shortcut's icon", failure)
                 }
@@ -862,9 +863,17 @@ class HomeViewModel @Inject constructor(
         onLayoutOf(profile) { withPinCleanup { homeLayoutRepository.removeShortcut(rowId, folderId) } }
     }
 
-    /** The icon picked for a pinned shortcut (null = the icon the app pinned it with); issue #23. */
-    fun setShortcutIcon(shortcut: PlacedShortcut, icon: CustomIcon?) =
-        viewModelScope.launchSettingsWrite(::notify) { customIcons.setShortcutIcon(shortcut.iconKey, icon) }
+    /** A dismissed editor may race a deletion or a restore. Check its exact row under both locks. */
+    fun editShortcut(shortcut: PlacedShortcut, icon: CustomIcon?, name: String?, profile: Long) =
+        viewModelScope.launchSettingsWrite(::notify) {
+            onLayoutOf(profile) {
+                ShortcutPinLock.withLock {
+                    if (homeLayoutRepository.hasShortcut(shortcut.rowId, shortcut.iconKey)) {
+                        customIcons.setShortcutIcon(shortcut.iconKey, icon, name, changeLabel = name != null)
+                    }
+                }
+            }
+        }
 
     /** Pins [item] in the system (IO — the Binder round-trips must not run on the main thread) and
      *  places it on the home grid only if the system pin succeeded (else it would be a dead cell).

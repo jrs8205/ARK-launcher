@@ -73,14 +73,15 @@ class HomeViewModelShortcutIconLockTest {
                 wiring.homeLayoutRepository.inProfile(2) { wiring.dao.insert(row.copy(shortcutId = "shared")) }
                 val last = ShortcutIconKey.of(context.packageName, "last", 0)
                 val shared = ShortcutIconKey.of(context.packageName, "shared", 0)
-                wiring.settingsRepository.setShortcutIcon(last, pack)
-                wiring.settingsRepository.setShortcutIcon(shared, pack)
+                wiring.settingsRepository.editShortcut(last, pack, "Last", true)
+                wiring.settingsRepository.editShortcut(shared, pack, "Shared", true)
                 HomePinRequests.last = null
                 vm.removeFolderShortcut(first, dock, 1).join()
                 assertThat(wiring.dao.getById(second)!!.cellX).isEqualTo(0)
                 vm.removeFolderShortcut(second, dock, 1).join()
                 assertThat(HomePinRequests.last).containsExactly("shared")
                 assertThat(wiring.settingsRepository.shortcutIcons.first().keys).containsExactly(shared)
+                assertThat(wiring.settingsRepository.shortcutLabels.first()).containsExactly(shared, "Shared")
             }
         } finally {
             wiring.clear(vm)
@@ -173,13 +174,14 @@ class HomeViewModelShortcutIconLockTest {
                 wiring.homeLayoutRepository.inProfile(2) { wiring.dao.insert(row.copy(containerId = HOME)) }
                 val shared = ShortcutIconKey.of(context.packageName, "one", 0)
                 val last = ShortcutIconKey.of(context.packageName, "two", 0)
-                wiring.settingsRepository.setShortcutIcon(shared, pack)
-                wiring.settingsRepository.setShortcutIcon(last, pack)
+                wiring.settingsRepository.editShortcut(shared, pack, "Shared", true)
+                wiring.settingsRepository.editShortcut(last, pack, "Last", true)
                 HomePinRequests.last = null
                 vm.deleteFolder(folder, 1).join()
                 assertThat(HomePinRequests.last).isEqualTo(listOf("one"))
                 assertThat(wiring.dao.getContainerOrdered(folder)).isEmpty()
                 assertThat(wiring.settingsRepository.shortcutIcons.first().keys).containsExactly(shared)
+                assertThat(wiring.settingsRepository.shortcutLabels.first()).containsExactly(shared, "Shared")
             }
         } finally {
             model?.let(wiring::clear)

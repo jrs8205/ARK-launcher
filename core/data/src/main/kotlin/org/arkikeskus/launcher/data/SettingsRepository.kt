@@ -504,11 +504,27 @@ class SettingsRepository @Inject constructor(
      *  icon the app pinned them with (issue #23: a browser's web shortcuts dressed from an icon pack). */
     val shortcutIcons: Flow<Map<String, CustomIcon>> = dataStore.data.map { p -> parseIcons(p[Keys.SHORTCUT_ICONS]) }
 
-    /** Sets (or, for null, clears) the icon picked for the shortcut [key] (see [ShortcutIconKey]). */
-    suspend fun setShortcutIcon(key: String, icon: CustomIcon?) = edit { p ->
+    val shortcutLabels: Flow<Map<String, String>> = dataStore.data.map { parseLabels(it[Keys.SHORTCUT_LABELS]) }
+
+    /** Read both choices from one snapshot so a save cannot show a new icon with the old name. */
+    val shortcutChoices = dataStore.data.map {
+        parseIcons(it[Keys.SHORTCUT_ICONS]) to parseLabels(it[Keys.SHORTCUT_LABELS])
+    }.distinctUntilChanged()
+
+    suspend fun setShortcutIcon(key: String, icon: CustomIcon?) = editShortcut(key, icon, null, false)
+
+    /** Null from the editor leaves an unchanged name alone. Reset and final removal clear both. */
+    suspend fun editShortcut(key: String, icon: CustomIcon?, label: String?, changeLabel: Boolean) = edit { p ->
+        if (key.any { it == '\t' || it == '\n' || it == '\r' }) return@edit
         p[Keys.SHORTCUT_ICONS] = serializeIcons(parseIcons(p[Keys.SHORTCUT_ICONS]).toMutableMap().apply {
             if (icon == null) remove(key) else put(key, icon)
         })
+        if (changeLabel) {
+            val labels = parseLabels(p[Keys.SHORTCUT_LABELS]).toMutableMap()
+            val name = label.orEmpty().trim().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+            if (name.isEmpty()) labels.remove(key) else labels[key] = name
+            p[Keys.SHORTCUT_LABELS] = labels.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        }
     }
 
     private fun parseLabels(raw: String?): Map<String, String> =
@@ -1147,6 +1163,7 @@ class SettingsRepository @Inject constructor(
         val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
         val CUSTOM_ICONS = stringPreferencesKey("custom_icons")
         val FOLDER_ICONS = stringPreferencesKey("folder_icons")
+        val SHORTCUT_LABELS = stringPreferencesKey("shortcut_labels")
         val SHORTCUT_ICONS = stringPreferencesKey("shortcut_icons")
         val SWIPE_UP_APPS = stringPreferencesKey("swipe_up_apps")
         val SWIPE_DOWN_APPS = stringPreferencesKey("swipe_down_apps")
@@ -1351,7 +1368,7 @@ class SettingsRepository @Inject constructor(
             "notif_widget_count_style", "icon_pack_package", "left_swipe_app_key", "weather_app_key", "home_page_marker",
             "page_switch_speed", "collapsed_settings_sections", "font_family",
             "people_privacy", "pinned_people", "people_aliases", "people_batch_times",
-            "custom_icons", "folder_icons", "shortcut_icons", "swipe_up_apps", "swipe_down_apps", "weather_icon_style",
+            "custom_icons", "folder_icons", "shortcut_icons", "shortcut_labels", "swipe_up_apps", "swipe_down_apps", "weather_icon_style",
             "weather_icon_size",
             "base_colour", "icon_shape",
         )
@@ -1377,9 +1394,9 @@ class SettingsRepository @Inject constructor(
         )
 
         /** Every preference keyed by something that ends in a profile serial: the app keys above and the
-         *  shortcut icons (`package/shortcutId/serial`, [ShortcutIconKey]), which a restore moves onto the
+         *  shortcut icons and names (`package/shortcutId/serial`, [ShortcutIconKey]), which a restore moves onto the
          *  restoring profile the same way. Not app keys: a shortcut id is not a launcher activity. */
-        val PROFILE_KEYED_PREFS = APP_KEY_PREFS + "shortcut_icons"
+        val PROFILE_KEYED_PREFS = APP_KEY_PREFS + setOf("shortcut_icons", "shortcut_labels")
 
         /**
          * Rewrites each app key inside the value [raw] of the [APP_KEY_PREFS] preference [name] with
@@ -1393,7 +1410,7 @@ class SettingsRepository @Inject constructor(
             val lines = raw.split("\n").filter { it.isNotEmpty() }
             return when (name) {
                 "dock_favorites", "hidden_apps" -> lines.mapNotNull(transform).distinct().joinToString("\n")
-                "custom_labels", "custom_icons", "shortcut_icons" -> lines.mapNotNull { line ->
+                "custom_labels", "custom_icons", "shortcut_icons", "shortcut_labels" -> lines.mapNotNull { line ->
                     val tab = line.indexOf('\t')
                     if (tab <= 0) line else transform(line.substring(0, tab))?.let { it + line.substring(tab) }
                 }.distinctBy { it.substringBefore('\t') }.joinToString("\n")

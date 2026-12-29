@@ -513,10 +513,12 @@ class BackupMapperTest {
     @Test
     fun remapSettingsProfiles_moves_the_shortcut_icon_keys_too_keeping_the_shortcut_id() {
         val settings = mapOf(
+            "shortcut_labels" to "org.mozilla.firefox/https://github.com//5\tCode\norg.work/x/12\tDocs",
             "shortcut_icons" to "org.mozilla.firefox/https://github.com//5\tpack:com.example.pack:octocat\norg.work/x/12\tpack:com.example.pack:w",
         )
         val out = BackupMapper.remapSettingsProfiles(settings, sourceMainSerial = 5L, targetMainSerial = 0L)
-        assertThat(out).containsExactly("shortcut_icons", "org.mozilla.firefox/https://github.com//0\tpack:com.example.pack:octocat")
+        assertThat(out).containsExactly("shortcut_labels", "org.mozilla.firefox/https://github.com//0\tCode",
+            "shortcut_icons", "org.mozilla.firefox/https://github.com//0\tpack:com.example.pack:octocat")
     }
 
     @Test

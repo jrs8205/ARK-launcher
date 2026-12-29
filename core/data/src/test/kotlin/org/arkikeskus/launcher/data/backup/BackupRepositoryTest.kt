@@ -87,7 +87,7 @@ class BackupRepositoryTest {
         dao.insert(org.arkikeskus.launcher.data.local.HomeItemEntity(packageName = "q", shortcutId = "old", page = 0, cellX = 0, cellY = 0))
         dao.insert(HomeItemEntity(containerId = 999, packageName = "orphan", shortcutId = "old", page = 0, cellX = 0, cellY = 0))
         val backup = doc(
-            mapOf("home_columns" to 4),
+            mapOf("home_columns" to 4, "shortcut_labels" to "p/kept/0\tNews\np/gone/0\tShop"),
             BackupItem(10, -2, "Web", "", "", true, null, 0, 0, 0),
             BackupItem(1, 10, null, "p", "", true, "kept", 0, 0, 0),
             BackupItem(2, 10, null, "p", "", true, "gone", 0, 1, 0),
@@ -97,6 +97,7 @@ class BackupRepositoryTest {
 
         assertThat(dao.getContainerOrdered(HomeItemEntity.DOCK).map { it.shortcutId }).containsExactly("kept")
         assertThat(dao.getById(10)).isNull()
+        assertThat(settings.shortcutLabels.first()).containsExactly("p/kept/0", "News")
         assertThat(result.skipped).isEqualTo(2)
         assertThat(resolver.pins).containsExactly("p" to 0L, listOf("kept"), "q" to 0L, emptyList<String>(), "orphan" to 0L, emptyList<String>())
     }

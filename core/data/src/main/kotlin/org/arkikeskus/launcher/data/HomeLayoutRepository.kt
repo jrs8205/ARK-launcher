@@ -349,6 +349,12 @@ class HomeLayoutRepository @Inject constructor(
         )
     }
 
+    suspend fun hasShortcut(rowId: Long, key: String): Boolean {
+        val row = dao.getById(rowId) ?: return false
+        val id = row.shortcutId ?: return false
+        return ShortcutIconKey.of(row.packageName, id, row.userSerial) == key
+    }
+
     fun shortcutCopy(row: HomeItemEntity): ShortcutCopies.Copy? = resolver.shortcutCopies?.read(row)
 
     suspend fun saveShortcutCopy(row: HomeItemEntity, label: String, picture: android.graphics.Bitmap, current: () -> Boolean) {

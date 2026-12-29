@@ -15,6 +15,7 @@ import org.arkikeskus.launcher.data.ShortcutCopies
 import org.arkikeskus.launcher.data.AppRowResolver
 import org.arkikeskus.launcher.data.DrawerWallpaperStore
 import org.arkikeskus.launcher.data.HomeLayoutRepository
+import org.arkikeskus.launcher.data.ShortcutIconKey
 import org.arkikeskus.launcher.data.SettingsRepository
 import org.arkikeskus.launcher.data.ShortcutPinLock
 import org.arkikeskus.launcher.data.WidgetIdReleaser
@@ -218,7 +219,15 @@ class BackupRepository @Inject constructor(
         // The dock travels as rows since format 4. An older file brings it as the favourites key
         // list: those become dock rows here, and the key never reaches the settings (a file of the
         // new format that still carries one is a hand-edited mix; its rows win).
-        val restoredSettings = remapped - LEGACY_DOCK_KEY
+        // Shared names can also belong to a profile the backup did not include, or a skipped row.
+        val shortcuts = mapping.entities.mapNotNullTo(HashSet()) { row ->
+            row.shortcutId?.let { ShortcutIconKey.of(row.packageName, it, row.userSerial) }
+        }
+        val restoredSettings = (remapped - LEGACY_DOCK_KEY).mapValues { (name, value) ->
+            if (name == "shortcut_labels" && value is String) {
+                SettingsRepository.rewriteAppKeys(name, value) { it.takeIf(shortcuts::contains) }
+            } else value
+        }
         val legacyDock = remapped[LEGACY_DOCK_KEY] as? String
         val entities = if (!legacyDock.isNullOrBlank() && mapping.entities.none { it.containerId == HomeItemEntity.DOCK }) {
             mapping.entities + BackupMapper.legacyDockEntities(legacyDock, ownSerial, installed.appKeys)

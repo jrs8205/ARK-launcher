@@ -1367,8 +1367,8 @@ private fun HomeScreenOfProfile(
                 val pinned = shortcut.icon
                 if (pinned != null) Image(bitmap = pinned, contentDescription = null, modifier = Modifier.size(size)) else Box(Modifier.size(size))
             },
-            onSave = { viewModel.setShortcutIcon(shortcut, it) },
-            onReset = { viewModel.setShortcutIcon(shortcut, null) },
+            onSave = { name, icon -> viewModel.editShortcut(shortcut, icon, name, profile) },
+            onReset = { viewModel.editShortcut(shortcut, null, "", profile) },
             onDismiss = { editingShortcut = null },
         )
     }

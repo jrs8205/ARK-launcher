@@ -41,7 +41,7 @@ class HomeProfileKeysTest {
         }
         for (name in listOf(
             "long_press_scale", "swipe_up_drawer", "page_switch_speed", "double_tap_lock", "show_notif_dots",
-            "hidden_apps", "custom_labels", "custom_icons", "shortcut_icons", "swipe_up_apps", "weather_app_key",
+            "hidden_apps", "custom_labels", "custom_icons", "shortcut_icons", "shortcut_labels", "swipe_up_apps", "weather_app_key",
             "chameleon_last_argb", "charging_animation", "people_privacy", "onboarding_done",
         )) {
             assertThat(HomeProfileKeys.isPerProfile(name)).isFalse()

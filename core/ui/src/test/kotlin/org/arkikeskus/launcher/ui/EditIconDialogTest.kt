@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.ui
 
+import androidx.compose.ui.test.performTextReplacement
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -21,7 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Issue #23: the icon editor for a pinned shortcut, the Edit dialog's icon half without a name field:
+ * Issue #23: the icon editor for a pinned shortcut, the chosen name and icon:
  * the shortcut's icon (its own or the picked one) with a tap to change it, Save, Reset to the pinned
  * icon and Cancel.
  */
@@ -33,6 +34,7 @@ class EditIconDialogTest {
     private val res = RuntimeEnvironment.getApplication().resources
     private val picked = CustomIcon.FromPack("com.example.pack", "octocat")
     private val saved = mutableListOf<CustomIcon?>()
+    private var name: String? = null
     private var resets = 0
     private var dismissed = 0
 
@@ -42,7 +44,7 @@ class EditIconDialogTest {
                 label = "GitHub",
                 icon = icon,
                 original = { size -> Box(Modifier.size(size).testTag("original")) },
-                onSave = { saved += it },
+                onSave = { label, icon -> name = label; saved += icon },
                 onReset = { resets++ },
                 onDismiss = { dismissed++ },
             )
@@ -89,4 +91,13 @@ class EditIconDialogTest {
         assertThat(resets).isEqualTo(0)
         assertThat(dismissed).isEqualTo(1)
     }
+
+    @Test fun changingTheDisplayedNameSavesItWithThePicture() {
+        show(icon = picked)
+        compose.onNodeWithText("GitHub").performTextReplacement("Projects")
+        compose.onNodeWithText(res.getString(R.string.rename_save)).performClick()
+        assertThat(name).isEqualTo("Projects")
+        assertThat(saved).containsExactly(picked)
+    }
+
 }

@@ -125,6 +125,49 @@ class HomeShortcutCopiesTest {
     private fun HomeUiState.pages() = entries.filterIsInstance<PlacedShortcut>()
     private fun PlacedShortcut.pixel() = icon!!.asAndroidBitmap().getPixel(84, 84)
 
+    @Test fun aShortcutNameWinsInEveryPlaceEvenOverTheKeptCopy() {
+        whileTheMainLooperTurns {
+            wiring.dao.insert(page)
+            wiring.dao.insert(page.copy(containerId = HomeItemEntity.DOCK, shortcutId = "dock"))
+            val folder = wiring.dao.insert(HomeItemEntity(folderName = "Links", page = 0, cellX = 1, cellY = 0))
+            wiring.dao.insert(page.copy(containerId = folder, shortcutId = "link"))
+            wiring.dao.insert(page.copy(containerId = folder, shortcutId = null, cellX = 1, className = "${context.packageName}.Main"))
+        }
+        val ids = listOf("page", "dock", "link")
+        ids.forEach { publish(it) }
+        fun tiles(state: HomeUiState) = with(state) {
+            listOf(pages().single(), dockEntries.filterIsInstance<DockShortcut>().single().shortcut,
+                entries.filterIsInstance<PlacedFolder>().single().children.filterIsInstance<FolderChild.Shortcut>().single().shortcut)
+        }
+        val originals = tiles(start())
+        awaitCopies(3)
+        whileTheMainLooperTurns {
+            for (tile in originals) wiring.settingsRepository.editShortcut(tile.iconKey, null, tile.shortcutId, true)
+        }
+        assertThat(tiles(start()).map { it.label }).containsExactlyElementsIn(ids).inOrder()
+        answers.setHasShortcutHostPermission(false)
+        assertThat(tiles(start()).map { it.label }).containsExactlyElementsIn(ids).inOrder()
+        whileTheMainLooperTurns {
+            current!!.editShortcut(originals.first(), null, "", 1).join()
+        }
+        assertThat(start().pages().single().label).isEqualTo("News")
+    }
+
+    @Test fun aLateShortcutEditCannotReviveARemovedName() {
+        publish()
+        whileTheMainLooperTurns { wiring.dao.insert(page) }
+        val tile = start().pages().single()
+        whileTheMainLooperTurns {
+            val vm = current!!
+            vm.editShortcut(tile, null, "Site", 1).join()
+            val repo = wiring.settingsRepository
+            assertThat(repo.shortcutLabels.first()).containsEntry(tile.iconKey, "Site")
+            vm.removeShortcut(tile.rowId, 1).join()
+            vm.editShortcut(tile, null, "Late", 1).join()
+            assertThat(repo.shortcutLabels.first()).isEmpty()
+        }
+    }
+
     @Test fun afterRestartWithoutHostAccessTheGridDockAndFolderKeepThePictureAndCanLaunch() {
         whileTheMainLooperTurns {
             wiring.dao.insert(page)

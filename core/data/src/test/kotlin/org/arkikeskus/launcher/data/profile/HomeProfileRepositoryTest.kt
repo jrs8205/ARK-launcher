@@ -828,18 +828,21 @@ class HomeProfileRepositoryTest {
             dao.insert(shortcut("com.mail", "inbox", 0).copy(containerId = folder))
             dao.insert(shortcut("com.chat", "team", 1).copy(containerId = folder))
             dao.insert(shortcut("com.web", "orphan", 0).copy(containerId = 999))
+            dao.insert(shortcut("com.web", "label", 2))
         }
         val homeFolder = dao.insert(HomeItemEntity(folderName = "Home", page = 0, cellX = 0, cellY = 0))
         dao.insert(shortcut("com.chat", "team", 0).copy(containerId = homeFolder))
         val onlyThere = org.arkikeskus.launcher.data.ShortcutIconKey.of("com.mail", "inbox", 0)
         val inBoth = org.arkikeskus.launcher.data.ShortcutIconKey.of("com.chat", "team", 0)
         settings.setShortcutIcon(org.arkikeskus.launcher.data.ShortcutIconKey.of("com.web", "orphan", 0), CustomIcon.FromPack("com.pack", "page"))
-        settings.setShortcutIcon(onlyThere, CustomIcon.FromPack("com.pack", "letter"))
-        settings.setShortcutIcon(inBoth, CustomIcon.FromPack("com.pack", "people"))
+        settings.editShortcut(org.arkikeskus.launcher.data.ShortcutIconKey.of("com.web", "label", 0), null, "Page", true)
+        settings.editShortcut(onlyThere, CustomIcon.FromPack("com.pack", "letter"), "Mailbox", true)
+        settings.editShortcut(inBoth, CustomIcon.FromPack("com.pack", "people"), "Team", true)
 
         assertThat(profiles.delete(work.id)).isEqualTo(HomeProfileRepository.Deleted.Done)
 
         assertThat(settings.shortcutIcons.first().keys).containsExactly(inBoth)
+        assertThat(settings.shortcutLabels.first()).containsExactly(inBoth, "Team")
     }
 
     /**
