@@ -192,7 +192,7 @@ fun FolderIconButton(icon: CustomIcon?, preview: @Composable (CustomIcon?, Dp) -
     val changeIcon = stringResource(R.string.icon_change)
     Column(
         Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(folderPlateShape(14.dp))
             .clickable { picking = true }
             .semantics { contentDescription = changeIcon }
             .padding(4.dp),

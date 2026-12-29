@@ -1,5 +1,15 @@
 package org.arkikeskus.launcher.feature.appdrawer
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import org.arkikeskus.launcher.model.IconShape
+import org.arkikeskus.launcher.model.iconShapePath
+import org.arkikeskus.launcher.ui.component.LocalIconShape
+import org.robolectric.annotation.GraphicsMode
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.onNodeWithContentDescription
 import android.app.Application
 import android.os.Process
 import androidx.compose.foundation.layout.Box
@@ -180,4 +190,49 @@ class DrawerCellItemTest {
 
         assertThat(longClicked).containsExactly(mail)
     }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun folderPlatesAndTheirFourChildrenFollowEveryShape() {
+        val shape = mutableStateOf(IconShape.SYSTEM)
+        val size = mutableStateOf(36)
+        val items = (1..4).map { AppItem("com.app$it", "Main", Process.myUserHandle(), 0, "Item $it") }
+        compose.setContent {
+            androidx.compose.foundation.layout.Box(Modifier.background(Color.Black)) {
+                CompositionLocalProvider(LocalIconShape provides shape.value) {
+                    DrawerFolderPreview(DrawerFolderUi(1, "Tools", items), size.value.dp, "Tools")
+                }
+            }
+        }
+        for (dp in listOf(36, 80)) for (choice in IconShape.entries) {
+            compose.runOnIdle { size.value = dp; shape.value = choice }
+            val plate = compose.onNodeWithContentDescription("Tools", useUnmergedTree = true)
+            val bounds = plate.fetchSemanticsNode().boundsInRoot
+            val pixels = plate.captureToImage().toPixelMap()
+            val side = pixels.width
+            val path = iconShapePath(choice, side.toFloat()) ?: android.graphics.Path().apply {
+                val radius = bounds.width * 16f / dp
+                addRoundRect(0f, 0f, side.toFloat(), side.toFloat(), radius, radius, android.graphics.Path.Direction.CW)
+            }
+            val region = android.graphics.Region().apply { setPath(path, android.graphics.Region(0, 0, side, side)) }
+            val outside = Color.Black
+            val middle = pixels[side / 2, side / 2]
+            assertThat(middle).isNotEqualTo(outside)
+            for (x in 0 until side) for (y in 0 until side / 8) {
+                if (region.contains(x - 1, y - 1) && region.contains(x + 1, y + 1) && region.contains(x + 1, y - 1)) {
+                    assertThat(pixels[x, y].red).isWithin(0.03f).of(middle.red)
+                }
+                if (!region.contains(x, y + 2) && !region.contains(x + 2, y + 2) && !region.contains(x - 2, y + 2)) {
+                    assertThat(pixels[x, y].red).isWithin(0.03f).of(outside.red)
+                }
+            }
+            if (choice == IconShape.SYSTEM) continue
+            for (item in items) {
+                val child = compose.onNodeWithContentDescription(item.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                for (x in listOf(child.left, child.right - 1)) for (y in listOf(child.top, child.bottom - 1)) {
+                    assertThat(region.contains((x - bounds.left).toInt(), (y - bounds.top).toInt())).isTrue()
+                }
+            }
+        }
+    }
+
 }

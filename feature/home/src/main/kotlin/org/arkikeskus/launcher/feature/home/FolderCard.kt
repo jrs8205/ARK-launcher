@@ -113,6 +113,7 @@ import org.arkikeskus.launcher.ui.DockTarget
 import org.arkikeskus.launcher.ui.DragSource
 import org.arkikeskus.launcher.ui.DismissWhenDragMoves
 import org.arkikeskus.launcher.ui.AddAppsDialog
+import org.arkikeskus.launcher.ui.folderPlateShape
 import org.arkikeskus.launcher.ui.FolderIconButton
 import org.arkikeskus.launcher.ui.IconMenuItem
 import org.arkikeskus.launcher.ui.IconMenuPopup
@@ -364,7 +365,7 @@ internal fun FolderCard(
                     Box(
                         Modifier.background(
                             if (icon == null) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-                            RoundedCornerShape(15.dp),
+                            folderPlateShape(15.dp),
                         ),
                     ) {
                         FolderIcon(

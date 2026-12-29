@@ -1,30 +1,24 @@
 package org.arkikeskus.launcher.feature.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.arkikeskus.launcher.model.CustomIcon
+import org.arkikeskus.launcher.ui.FolderPlate
 import org.arkikeskus.launcher.ui.component.AppIcon
 import org.arkikeskus.launcher.ui.component.AppLabel
 import org.arkikeskus.launcher.ui.component.NotificationBadge
 import org.arkikeskus.launcher.ui.component.PickedIcon
 
 /**
- * A home-screen folder: a rounded tile showing a 2×2 preview of the first four children
+ * A home-screen folder: a tile showing a 2×2 preview of the first four children
  * — or the [customIcon] the user picked for it instead — an optional label, and a notification badge
  * (aggregated from its contents). With [showName] off the label block stays (the tile keeps its place
  * beside the app icons) but shows no name (issue #17); the preview then carries the name for TalkBack,
@@ -65,31 +59,8 @@ fun FolderIcon(
 /** The folder's 2×2 preview of its first four apps, described as [contentDescription] when given. */
 @Composable
 private fun FolderPreview(children: List<FolderChild>, size: Dp, contentDescription: String?) {
-    // EVERYTHING inside scales with the tile — padding and gap included. A fixed padding/gap
-    // with linearly scaled icons inverted the margin below ~45dp tiles (6–7 columns on a
-    // narrow screen), squeezing the 2×2 preview asymmetrically out of its card.
-    val scale = size / 52.dp
-    Box(
-        modifier = Modifier
-            .size(size)
-            .then(if (contentDescription == null) Modifier else Modifier.semantics { this.contentDescription = contentDescription })
-            .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(15.dp))
-            .padding(6.dp * scale),
-        contentAlignment = Alignment.Center,
-    ) {
-        val mini = 17.dp * scale
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
-            PreviewRow(children.getOrNull(0), children.getOrNull(1), mini, gap = 2.dp * scale)
-            PreviewRow(children.getOrNull(2), children.getOrNull(3), mini, gap = 2.dp * scale)
-        }
-    }
-}
-
-@Composable
-private fun PreviewRow(left: FolderChild?, right: FolderChild?, size: Dp, gap: Dp = 2.dp) {
-    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-        PreviewSlot(left, size)
-        PreviewSlot(right, size)
+    FolderPlate(size, Color.White.copy(alpha = 0.22f), contentDescription, drawer = false) { index, mini ->
+        PreviewSlot(children.getOrNull(index), mini)
     }
 }
 

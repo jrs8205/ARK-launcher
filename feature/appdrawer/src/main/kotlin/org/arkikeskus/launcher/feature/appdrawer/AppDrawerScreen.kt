@@ -152,6 +152,7 @@ import org.arkikeskus.launcher.ui.LocalAppLaunchSources
 import org.arkikeskus.launcher.ui.LongPressDelay
 import org.arkikeskus.launcher.ui.PopupAction
 import org.arkikeskus.launcher.ui.R as UiR
+import org.arkikeskus.launcher.ui.FolderPlate
 import org.arkikeskus.launcher.ui.component.AppIcon
 import org.arkikeskus.launcher.ui.component.PickedIcon
 import org.arkikeskus.launcher.ui.component.ContactAvatar
@@ -1309,7 +1310,7 @@ private fun DrawerFolderTile(
     }
 }
 
-/** A drawer folder's picture: the [icon] picked for it, else a rounded 2×2 preview of its first apps,
+/** A drawer folder's picture: the [icon] picked for it, else a 2×2 preview of its first apps,
  *  described as [spokenName] when the tile shows no label. */
 @Composable
 private fun DrawerFolderGlyph(folder: DrawerFolderUi, icon: CustomIcon?, tileSize: Dp, spokenName: String?) {
@@ -1326,26 +1327,9 @@ private fun DrawerFolderGlyph(folder: DrawerFolderUi, icon: CustomIcon?, tileSiz
  *  below ~45dp tiles (6–7 drawer columns on a narrow screen), squeezing the preview asymmetrically
  *  out of its card. */
 @Composable
-private fun DrawerFolderPreview(folder: DrawerFolderUi, tileSize: Dp, contentDescription: String?) {
-    val scale = tileSize / 56.dp
-    Box(
-        modifier = Modifier
-            .size(tileSize)
-            .then(if (contentDescription == null) Modifier else Modifier.semantics { this.contentDescription = contentDescription })
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
-            .padding(7.dp * scale),
-        contentAlignment = Alignment.Center,
-    ) {
-        val mini = 18.dp * scale
-        val gap = 2.dp * scale
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                FolderSlot(folder.apps.getOrNull(0), mini); FolderSlot(folder.apps.getOrNull(1), mini)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                FolderSlot(folder.apps.getOrNull(2), mini); FolderSlot(folder.apps.getOrNull(3), mini)
-            }
-        }
+internal fun DrawerFolderPreview(folder: DrawerFolderUi, tileSize: Dp, contentDescription: String?) {
+    FolderPlate(tileSize, MaterialTheme.colorScheme.surfaceVariant, contentDescription, drawer = true) { index, mini ->
+        FolderSlot(folder.apps.getOrNull(index), mini)
     }
 }
 
