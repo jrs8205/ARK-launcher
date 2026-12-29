@@ -153,26 +153,80 @@ class LauncherAppsSource @Inject constructor(
         }
     }
 
-    override fun missingShortcuts(packageName: String, userSerial: Long, shortcutIds: Collection<String>): Set<String> {
-        if (shortcutIds.isEmpty()) return emptySet()
+    override val shortcutCopies = ShortcutCopies(context)
+
+    internal fun shortcutPermission(): Boolean? = try {
+        launcherApps.hasShortcutHostPermission()
+    } catch (_: Exception) {
+        null
+    }
+
+    // The own serial is stable for the life of this process. Do not cache a failed read.
+    @Volatile private var homeSerial: Long? = null
+
+    private fun shortcutProfiles(serial: Long): List<ProfileSnapshot>? {
+        val own = homeSerial ?: ownUserSerial()?.also { homeSerial = it }
+        if (serial == own) return listOf(ProfileSnapshot(serial, ProfileKind.Own, badged = false, paused = false))
+        // Even a device without work profiles lists its own user. Empty means the read failed.
         return try {
-            val user = availableProfile(userSerial) ?: return emptySet()
-            // Only the default home app may query shortcuts; a disabled package keeps its rows.
-            if (!launcherApps.hasShortcutHostPermission()) return emptySet()
-            if (!launcherApps.isPackageEnabled(packageName, user)) return emptySet()
+            profiles.snapshot().ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun generalProfile(serial: Long, snapshot: List<ProfileSnapshot>? = shortcutProfiles(serial)): ProfileSnapshot? {
+        val profile = snapshot?.firstOrNull { it.serial == serial } ?: return null
+        if (profile.kind == ProfileKind.Own) return profile
+        val listing = listingOf(false, serial, mapOf(serial to profile.kind), Build.VERSION.SDK_INT)
+        return profile.takeIf { listing == Listing.General }
+    }
+
+    override fun mayKeepShortcut(serial: Long): Boolean? =
+        shortcutProfiles(serial)?.let { generalProfile(serial, it) != null }
+
+    /** Omit confirmed losses. An id with a null value is visible without a live answer.
+     * During a work pause use the very app list that supplies the home screen. */
+    internal fun homeShortcuts(pkg: String, serial: Long, ids: Collection<String>, apps: List<AppItem>): Map<String, ShortcutInfo?> {
+        val profile = generalProfile(serial) ?: return emptyMap()
+        if (profile.kind != ProfileKind.Own) {
+            val paused = profile.paused || runCatching { availableProfile(serial) }.getOrNull() == null
+            if (paused && apps.none { it.userSerial == serial && it.packageName == pkg }) return emptyMap()
+        }
+        return shortcuts(pkg, profile, ids) ?: ids.associateWith { null }
+    }
+
+    /** A null map is an unanswered query. An absent key in a non-null map is a confirmed loss.
+     * Recheck access after an omission: a profile going quiet can produce an empty answer. */
+    private fun shortcuts(packageName: String, profile: ProfileSnapshot, ids: Collection<String>): Map<String, ShortcutInfo>? {
+        if (profile.paused) return null
+        val serial = profile.serial
+        fun allowed(): UserHandle? {
+            val user = availableProfile(serial) ?: return null
+            return user.takeIf { launcherApps.hasShortcutHostPermission() && launcherApps.isPackageEnabled(packageName, it) }
+        }
+        return try {
+            val user = allowed() ?: return null
             val query = LauncherApps.ShortcutQuery()
                 .setPackage(packageName)
-                .setShortcutIds(shortcutIds.toList())
+                .setShortcutIds(ids.toList())
                 .setQueryFlags(
                     LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
                         LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
                         LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST,
                 )
-            val found = launcherApps.getShortcuts(query, user) ?: return emptySet()
-            shortcutIds.toSet() - found.map { it.id }.toSet()
-        } catch (e: Exception) {
-            emptySet()
+            val found = launcherApps.getShortcuts(query, user)?.associateBy { it.id } ?: return null
+            if (ids.any { it !in found } && (allowed() != user || generalProfile(serial)?.paused != false)) null else found
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    override fun missingShortcuts(packageName: String, userSerial: Long, shortcutIds: Collection<String>): Set<String> {
+        if (shortcutIds.isEmpty()) return emptySet()
+        val profile = generalProfile(userSerial) ?: return emptySet()
+        val found = shortcuts(packageName, profile, shortcutIds) ?: return emptySet()
+        return shortcutIds.toSet() - found.keys
     }
 
     override fun isPinnedHere(packageName: String, userSerial: Long, shortcutId: String): Boolean? = try {

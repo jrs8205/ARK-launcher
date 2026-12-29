@@ -29,7 +29,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
@@ -155,17 +154,19 @@ internal class ProductionWiring(
     /** The image loader is only used for icons; its type (Coil) is what keeps this reflective. */
     /** The app labels persist in the same in-memory database, as in the app. */
     private val labelCache = AppLabelCache(RoomAppLabelStore(LauncherDatabase::class.java.getMethod("appLabelDao").invoke(db) as AppLabelDao))
-    /** No work profile on the test device, and no profile broadcasts. */
+    @Volatile var profileReadFailed = false
+    val profileChanges = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    @Volatile var otherProfiles = emptyList<ProfileSnapshot>()
     private val noProfiles = object : ProfileSystem {
         override fun snapshot(): List<ProfileSnapshot> =
-            listOf(ProfileSnapshot(serial = 0, kind = ProfileKind.Own, badged = false, paused = false))
-        override fun changes(): Flow<Unit> = emptyFlow()
+            if (profileReadFailed) emptyList() else listOf(ProfileSnapshot(0, ProfileKind.Own, false, false)) + otherProfiles
+        override fun changes(): Flow<Unit> = profileChanges
         override fun requestQuietMode(serial: Long, enabled: Boolean): Boolean = error("no work profile")
         override fun privateSpaceEntryHidden(serial: Long): Boolean? = null
         override fun privateInstallSender(serial: Long): android.content.IntentSender? = null
         override fun privateSettingsTarget(): org.arkikeskus.launcher.data.PrivateSettingsTarget? = null
     }
-    private val source = LauncherAppsSource::class.java.constructors.single()
+    val source = LauncherAppsSource::class.java.constructors.single()
         .newInstance(context, IconPackRepository(context), Provider<Any?> { error("unused") }, labelCache, noProfiles) as LauncherAppsSource
 
     /** Eagerly shared, like the application scope in the app: the LauncherApps callback registers
@@ -178,7 +179,13 @@ internal class ProductionWiring(
         source, settingsRepository, appUsageRepository, workProfileRepository,
         PrivateSpaceRepository(noProfiles, workProfileRepository, source, settingsRepository, appScope), appScope,
     )
-    val homeLayoutRepository = HomeLayoutRepository(db, dao, source)
+    // Observe the two reads on either side of a pin change without changing the transaction.
+    @Volatile var onPinRows: ((List<HomeItemEntity>) -> Unit)? = null
+    @Volatile var onValidPins: (() -> Unit)? = null
+    val homeLayoutRepository = HomeLayoutRepository(db, object : HomeItemDao by dao {
+        override suspend fun allShortcutRows() = dao.allShortcutRows().also { onPinRows?.invoke(it) }
+        override suspend fun validShortcutRows() = dao.validShortcutRows().also { onValidPins?.invoke() }
+    }, source)
     val homeProfiles = HomeProfileRepository(profileStore, homeLayoutRepository, settingsRepository, source, DrawerWallpaperStore(context)) { }
 
     suspend fun pinOnHome(shortcutId: String): Long = dao.insert(

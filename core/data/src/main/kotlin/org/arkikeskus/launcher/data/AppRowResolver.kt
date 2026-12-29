@@ -33,6 +33,10 @@ sealed interface PackageTargets {
  * answer is fail-safe: when the system can't say for sure, the reply is the one that keeps rows.
  */
 interface AppRowResolver {
+    val shortcutCopies: ShortcutCopies? get() = null
+    /** Null when profiles could not be read. Leave existing files alone and create none. */
+    fun mayKeepShortcut(serial: Long): Boolean? = true
+
     /** See [PackageTargets]. */
     fun launchTargets(packageName: String, userSerial: Long): PackageTargets
 

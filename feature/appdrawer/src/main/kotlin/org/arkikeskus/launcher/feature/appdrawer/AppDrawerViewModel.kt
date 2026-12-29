@@ -53,7 +53,6 @@ import org.arkikeskus.launcher.model.drawerFolderStyle
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.SearchResult
 import org.arkikeskus.launcher.model.SearchResults
-import org.arkikeskus.launcher.ui.AppShortcuts
 import org.arkikeskus.launcher.ui.AppLaunch
 import org.arkikeskus.launcher.ui.DockTarget
 import org.arkikeskus.launcher.ui.HomeDragController
@@ -213,7 +212,8 @@ class AppDrawerViewModel @Inject constructor(
                 row.isFolder -> true
                 row.isApp -> row.key in appKeys
                 row.isShortcut -> withContext(Dispatchers.IO) {
-                    AppShortcuts.find(context, row.packageName, row.shortcutId!!, row.userSerial) != null
+                    val id = row.shortcutId!!
+                    id in appRepository.homeShortcuts(row.packageName, row.userSerial, listOf(id), apps)
                 }
                 else -> false
             }
@@ -253,7 +253,7 @@ class AppDrawerViewModel @Inject constructor(
      * and the space's own row), as the search left it. Only [uiState] reads it.
      */
     private val kept: StateFlow<AppDrawerUiState> = combine(
-        appRepository.apps,
+        appRepository.apps.combine(appRepository.shortcutAccess) { apps, _ -> apps },
         // The settings and the home rows of ONE home profile: around a switch the two are for a moment of
         // two profiles, and such a combination never gets here (the dock's columns of one profile against
         // the dock rows of another). The drawer's folders and the folders' own icons come with it, of the

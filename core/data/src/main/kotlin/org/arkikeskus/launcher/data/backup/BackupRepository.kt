@@ -10,6 +10,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import org.arkikeskus.launcher.data.ShortcutCopies
 import org.arkikeskus.launcher.data.AppRowResolver
 import org.arkikeskus.launcher.data.DrawerWallpaperStore
 import org.arkikeskus.launcher.data.HomeLayoutRepository
@@ -275,6 +277,7 @@ class BackupRepository @Inject constructor(
                 screensaverImport?.let { done -> runCatching { screensaver.rollbackImport(done) } }
                 throw t
             }
+            withContext(Dispatchers.IO) { ShortcutCopies(context).prune(homeItemDao, resolver) }
             // The widgets of the profiles that were not on went with their rows, and no home screen shows
             // them: none would free their ids before the next start, and their providers would go on
             // updating widgets nobody sees. An id a restored row holds stays (a backup carries none, so

@@ -40,7 +40,7 @@ class PinnedShortcutTest {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
 
     /** Publishes a shortcut of this test package the way the system hands it to a launcher. */
-    private fun publish(id: String, disabled: Boolean = false, disabledMessage: String? = null) {
+    private fun publish(id: String, disabled: Boolean = false, disabledMessage: String? = null): ShortcutInfo {
         val info = ShortcutInfo.Builder(context, id)
             .setShortLabel("Mia")
             .setLongLabel("Chat with Mia")
@@ -54,25 +54,26 @@ class PinnedShortcutTest {
             ShortcutInfo::class.java.getMethod("addFlags", Int::class.javaPrimitiveType).invoke(info, flag)
         }
         shadowOf(launcherApps).addDynamicShortcut(info)
+        return info
     }
 
     @Test fun aShortcutTheAppDisabledStillResolvesWithTheAppsReason() {
-        publish("chat-mia", disabled = true, disabledMessage = "This chat was deleted")
+        val info = publish("chat-mia", disabled = true, disabledMessage = "This chat was deleted")
 
-        val resolved = AppShortcuts.resolve(context, context.packageName, "chat-mia", userSerial = 0L)
+        val resolved = AppShortcuts.resolve(context, context.packageName, userSerial = 0L, info = info)
 
         assertThat(resolved).isNotNull()
-        assertThat(resolved!!.enabled).isFalse()
+        assertThat(resolved.enabled).isFalse()
         assertThat(resolved.disabledMessage).isEqualTo("This chat was deleted")
     }
 
     @Test fun anEnabledShortcutResolvesAsEnabled() {
-        publish("chat-mia")
+        val info = publish("chat-mia")
 
-        val resolved = AppShortcuts.resolve(context, context.packageName, "chat-mia", userSerial = 0L)
+        val resolved = AppShortcuts.resolve(context, context.packageName, userSerial = 0L, info = info)
 
-        assertThat(resolved?.label).isEqualTo("Chat with Mia")
-        assertThat(resolved?.enabled).isTrue()
+        assertThat(resolved.label).isEqualTo("Chat with Mia")
+        assertThat(resolved.enabled).isTrue()
     }
 
     @Config(shadows = [ReportedPins::class])

@@ -233,7 +233,7 @@ class HomeViewModelShortcutIconLockTest {
         try {
             whileTheMainLooperTurns {
                 val folder = wiring.dao.insert(HomeItemEntity(folderName = "Pages", page = 0, cellX = 0, cellY = 0))
-                val child = HomeItemEntity(containerId = folder, packageName = "browser", shortcutId = "paused", page = 0, cellX = 0, cellY = 0)
+                val child = HomeItemEntity(containerId = folder, packageName = "browser", userSerial = 42, shortcutId = "paused", page = 0, cellX = 0, cellY = 0)
                 wiring.dao.insert(child)
                 wiring.dao.insert(child.copy(shortcutId = "unavailable", cellX = 1))
                 vm.uiState.first { state -> state.entries.filterIsInstance<PlacedFolder>().any { it.id == folder && it.containsShortcuts && it.children.isEmpty() } }

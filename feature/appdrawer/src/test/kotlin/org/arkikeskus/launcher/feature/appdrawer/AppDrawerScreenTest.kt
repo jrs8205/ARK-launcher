@@ -198,6 +198,19 @@ class AppDrawerScreenTest {
         awaitState("drawer reset") { it.query.isEmpty() }
     }
 
+    @Test fun aHiddenDockStillCountsShortcutsWhenTheSystemCannotAnswer() {
+        val ids = whileTheMainLooperTurns {
+            wiring.settingsRepository.setDockEnabled(false)
+            wiring.settingsRepository.setDockColumns(3)
+            (0..2).map { x ->
+                wiring.dao.insert(HomeItemEntity(containerId = HomeItemEntity.DOCK, page = 0,
+                    cellX = x, cellY = 0, packageName = context.packageName, shortcutId = "id$x"))
+            }
+        }
+        show()
+        assertThat(viewModel.uiState.value.shownDockIds).containsExactlyElementsIn(ids)
+    }
+
     /** [height] constrains the drawer for split-screen and resize tests. */
     private fun show(height: Dp? = null, homeFocusStops: Boolean = false, fontScale: Float? = null, recordKeyboard: Boolean = false) {
         windowHeight.value = height
@@ -1236,10 +1249,38 @@ class AppDrawerScreenTest {
         awaitText("com.mail") // the search still finds it
     }
 
+    @Test fun aHiddenDockRecountsOnAccessChangeAlone() {
+        val launcher = shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java))
+        launcher.addEnabledPackage(Process.myUserHandle(), context.packageName)
+        launcher.setHasShortcutHostPermission(false)
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserState(
+            Process.myUserHandle(), org.robolectric.shadows.ShadowUserManager.UserState.STATE_RUNNING_UNLOCKED,
+        )
+        val id = whileTheMainLooperTurns {
+            wiring.settingsRepository.setDockEnabled(false)
+            wiring.appRepository.refreshShortcutAccess()
+            wiring.dao.insert(HomeItemEntity(containerId = HomeItemEntity.DOCK, page = 0, cellX = 0,
+                cellY = 0, packageName = context.packageName, shortcutId = "gone"))
+        }
+        show()
+        assertThat(viewModel.uiState.value.shownDockIds).containsExactly(id)
+        launcher.setHasShortcutHostPermission(true)
+        whileTheMainLooperTurns { wiring.appRepository.refreshShortcutAccess() }
+        awaitState("the missing shortcut leaves the hidden dock") { it.shownDockIds.isEmpty() }
+        assertThat(whileTheMainLooperTurns { wiring.dao.getById(id) }).isNotNull()
+    }
+
     @Test fun theFirstDockFrameKeepsTheResolvedSlotsOfThisProfile() {
         val page = android.content.pm.ShortcutInfo.Builder(context, "page").setShortLabel("Page")
             .setIntent(android.content.Intent(android.content.Intent.ACTION_VIEW)).build()
-        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addDynamicShortcut(page)
+        shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).apply {
+            setHasShortcutHostPermission(true)
+            addEnabledPackage(Process.myUserHandle(), context.packageName)
+            addDynamicShortcut(page)
+        }
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserState(
+            Process.myUserHandle(), org.robolectric.shadows.ShadowUserManager.UserState.STATE_RUNNING_UNLOCKED,
+        )
         val rows = whileTheMainLooperTurns {
             wiring.settingsRepository.setDockColumns(3)
             val row = HomeItemEntity(containerId = HomeItemEntity.DOCK, page = 0, cellX = 0, cellY = 0)

@@ -314,6 +314,7 @@ private fun HomeScreenOfProfile(
     // user comes back home. No-op when the grant state hasn't changed.
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPhonePermission()
+        viewModel.refreshShortcutAccess()
         onPauseOrDispose { }
     }
 

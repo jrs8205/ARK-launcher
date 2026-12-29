@@ -155,6 +155,7 @@ class HomeProfileRepository @Inject constructor(
     private suspend fun dropRows(id: Long, removeSwitchTargets: Boolean = false): DeletedProfileRows = ShortcutPinLock.withLock {
         val gone = layout.deleteProfile(id, removeSwitchTargets)
         withContext(Dispatchers.IO) {
+            if (gone.shortcuts.isNotEmpty()) layout.pruneShortcutCopies()
             for ((packageName, userSerial) in gone.shortcutOwners) {
                 try {
                     val left = layout.homeShortcutIds(packageName, userSerial)

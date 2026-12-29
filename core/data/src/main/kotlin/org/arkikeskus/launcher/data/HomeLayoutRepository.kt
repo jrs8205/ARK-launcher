@@ -349,6 +349,19 @@ class HomeLayoutRepository @Inject constructor(
         )
     }
 
+    fun shortcutCopy(row: HomeItemEntity): ShortcutCopies.Copy? = resolver.shortcutCopies?.read(row)
+
+    suspend fun saveShortcutCopy(row: HomeItemEntity, label: String, picture: android.graphics.Bitmap, current: () -> Boolean) {
+        resolver.shortcutCopies?.save(dao, row, label, picture) {
+            current() && resolver.mayKeepShortcut(row.userSerial) == true
+        }
+    }
+
+    /** Called under the pin lock, on IO. */
+    suspend fun pruneShortcutCopies() {
+        resolver.shortcutCopies?.prune(dao, resolver)
+    }
+
     /** The shortcut ids of (package, Android profile) on the home screens of EVERY home profile right now:
      *  the set the system should hold. It keeps one pinned set per package for the launcher, so a
      *  shortcut on the home screen of a home profile that is not showing is as pinned as one that is. */

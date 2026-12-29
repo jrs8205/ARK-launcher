@@ -22,6 +22,8 @@ internal class PinnedShortcutCache {
         val shortcutId: String,
         val userSerial: Long,
         val shape: IconShape = IconShape.SYSTEM,
+        // A work pause can refresh the app list after the profile's change signal.
+        val publisherListed: Boolean = false,
     )
 
     private val entries = HashMap<Key, AppShortcuts.Resolved>()
@@ -34,7 +36,15 @@ internal class PinnedShortcutCache {
 
     /** Read before resolving one of [packageName]'s shortcuts; hand it back to [put]. */
     @Synchronized
-    fun epoch(packageName: String): Int = epochs[packageName] ?: 0
+    fun epoch(packageName: String): Int = epochs.getOrPut(packageName) { 0 }
+
+    /** Access changes also invalidate resolutions and pending file writes still in flight. */
+    @Synchronized
+    fun clear() {
+        epochs.replaceAll { _, epoch -> epoch + 1 }
+        entries.clear()
+        _generation.update { it + 1 }
+    }
 
     @Synchronized
     fun put(key: Key, value: AppShortcuts.Resolved, epoch: Int) {

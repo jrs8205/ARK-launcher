@@ -5,6 +5,10 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
+import org.arkikeskus.launcher.model.IconShape
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.flow.drop
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -383,6 +387,15 @@ class HomeViewModel @Inject constructor(
                 Log.w("HomeViewModel", "First-start setup will resume on the next start", failure)
             }
         }
+        viewModelScope.launch {
+            appRepository.shortcutAccess.drop(1).collect {
+                shortcutCache.clear()
+                val owners = pinnedShortcutOwners.value
+                if (owners.isNotEmpty()) withPinCleanup(pruneCopies = true) {
+                    for ((pkg, serial) in owners) homeLayoutRepository.removeMissingShortcuts(pkg, serial)
+                }
+            }
+        }
         // A package update can change a pinned shortcut's label/icon; drop its cached resolutions
         // so the uiState combine re-resolves them. Batches: the events of a burst pool up in the
         // repository instead of overflowing a buffer.
@@ -426,7 +439,9 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             appRepository.apps.first { it.isNotEmpty() } // let the app providers settle on a cold start
-            withPinCleanup { homeLayoutRepository.removeStaleAppRows(appRepository::isAppInstalled) }
+            withPinCleanup(pruneCopies = true) {
+                homeLayoutRepository.removeStaleAppRows(appRepository::isAppInstalled)
+            }
             appRepository.followRenamedActivitiesInSettings()
         }
     }
@@ -533,6 +548,8 @@ class HomeViewModel @Inject constructor(
      *  when the grant state hasn't changed. */
     fun refreshPhonePermission() = signalMonitor.refreshPermission()
 
+    fun refreshShortcutAccess() = viewModelScope.launch { appRepository.refreshShortcutAccess() }
+
     /**
      * True for a short window after a heads-up-worthy notification is posted, while the system
      * transiently reveals its own status bar over the launcher. HomeScreen blanks the themed status bar
@@ -550,6 +567,70 @@ class HomeViewModel @Inject constructor(
      */
     val activeHomeProfileId: StateFlow<Long?> = settingsRepository.homeProfileId
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private var shortcutSaves: Job? = null
+
+    internal suspend fun awaitShortcutSaves() { shortcutSaves?.join() }
+
+    /** Resolve once per identity and query once per publisher. Disk comparison and writes never
+     * hold up a frame. Only a missing live name or image needs a disk read before drawing. */
+    private suspend fun resolveShortcuts(
+        rows: List<HomeItemEntity>,
+        shape: IconShape,
+        apps: List<AppItem>,
+    ): Map<Long, AppShortcuts.Resolved> {
+        val result = HashMap<Long, AppShortcuts.Resolved>()
+        val pins = rows.filter { it.isShortcut }
+        if (pins.isEmpty()) return result
+        val pending = pins.groupBy { row ->
+            PinnedShortcutCache.Key(
+                row.packageName, row.shortcutId!!, row.userSerial, shape,
+                publisherListed = apps.any { it.userSerial == row.userSerial && it.packageName == row.packageName },
+            )
+        }.filter { (key, members) ->
+            val cached = shortcutCache[key]
+            if (cached != null) members.forEach { result[it.id] = cached }
+            cached == null
+        }
+        if (pending.isEmpty()) return result
+        val writes = mutableListOf<suspend () -> Unit>()
+        withContext(Dispatchers.IO) {
+            val groups = pending.keys.groupBy { it.packageName to it.userSerial }
+            for ((owner, keys) in groups) {
+                val (pkg, serial) = owner
+                val epoch = shortcutCache.epoch(pkg)
+                val shown = appRepository.homeShortcuts(pkg, serial, keys.map { it.shortcutId }, apps)
+                for (key in keys) {
+                    if (key.shortcutId !in shown) continue
+                    val members = pending.getValue(key)
+                    val row = members.first()
+                    val info = shown[key.shortcutId]
+                    val value = AppShortcuts.resolve(context, pkg, serial, info, shape) {
+                        homeLayoutRepository.shortcutCopy(row)?.let { it.label to it.picture.asImageBitmap() }
+                    }
+                    // A publication during lookup schedules a retry. Keep this frame drawn,
+                    // but do not let the old answer populate either cache.
+                    members.forEach { result[it.id] = value }
+                    shortcutCache.put(key, value, epoch)
+                    if (epoch != shortcutCache.epoch(pkg)) continue
+                    val picture = value.icon
+                    if (info != null && picture != null) writes += {
+                        homeLayoutRepository.saveShortcutCopy(row, value.label, picture.asAndroidBitmap()) {
+                            shortcutCache.epoch(pkg) == epoch
+                        }
+                    }
+                }
+            }
+        }
+        if (writes.isNotEmpty()) {
+            val previous = shortcutSaves
+            shortcutSaves = viewModelScope.launch(Dispatchers.IO) {
+                previous?.join()
+                writes.forEach { it() }
+            }
+        }
+        return result
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
         // The settings, the rows and the folders' icons of ONE home profile: around a switch the three are
@@ -569,26 +650,10 @@ class HomeViewModel @Inject constructor(
         val childrenByFolder = homeItems
             .filter { it.containerId != HomeItemEntity.HOME && it.containerId != HomeItemEntity.DOCK }
             .groupBy { it.containerId }
-        // Resolve any not-yet-cached pinned shortcuts (label, icon, state) off the main thread. The icon is
-        // drawn in the picked icon shape, which is part of the cache's key: a new shape resolves them anew. This
-        // pass shows what it resolved even when a racing change kept it out of the cache — the retry
-        // pass that the cache requested then replaces it.
-        val resolvedShortcuts = HashMap<PinnedShortcutCache.Key, AppShortcuts.Resolved>()
-        for (row in homeItems) {
-            if (row.isShortcut) {
-                val key = PinnedShortcutCache.Key(row.packageName, row.shortcutId!!, row.userSerial, settings.iconShape)
-                val resolved = shortcutCache[key] ?: run {
-                    val epoch = shortcutCache.epoch(row.packageName)
-                    withContext(Dispatchers.IO) {
-                        AppShortcuts.resolve(context, row.packageName, key.shortcutId, row.userSerial, key.shape)
-                    }?.also { shortcutCache.put(key, it, epoch) }
-                }
-                if (resolved != null) resolvedShortcuts[key] = resolved
-            }
-        }
+        val resolvedShortcuts = resolveShortcuts(homeItems, settings.iconShape, apps)
         fun shortcut(row: HomeItemEntity): PlacedShortcut? {
             val id = row.shortcutId ?: return null
-            val resolved = resolvedShortcuts[PinnedShortcutCache.Key(row.packageName, id, row.userSerial, settings.iconShape)] ?: return null
+            val resolved = resolvedShortcuts[row.id] ?: return null
             return PlacedShortcut(row.id, row.packageName, id, row.userSerial, resolved.label, resolved.icon,
                 resolved.enabled, resolved.disabledMessage, row.page, row.cellX, row.cellY,
                 shortcutIcons[ShortcutIconKey.of(row.packageName, id, row.userSerial)])
@@ -764,12 +829,15 @@ class HomeViewModel @Inject constructor(
 
     /** The row, the system's replacement pin set and the picked icon change under one lock:
      * a pin or restore that runs next must see all three, even if the screen closes. */
-    private suspend fun <T> withPinCleanup(change: suspend () -> T): T = withContext(Dispatchers.IO) {
-        ShortcutPinLock.withLock { commitPinRemoval(change) }
+    private suspend fun <T> withPinCleanup(pruneCopies: Boolean = false, change: suspend () -> T): T = withContext(Dispatchers.IO) {
+        ShortcutPinLock.withLock { commitPinRemoval(pruneCopies, change) }
     }
 
-    private suspend fun <T> commitPinRemoval(change: suspend () -> T): T = withContext(NonCancellable) {
+    private suspend fun <T> commitPinRemoval(pruneCopies: Boolean = false, change: suspend () -> T): T = withContext(NonCancellable) {
         val (result, lost) = homeLayoutRepository.trackPinRemoval(change)
+        lost.map { it.packageName }.distinct().forEach(shortcutCache::invalidate)
+        // The row transaction has committed. A sweep also cleans up orphans from earlier runs.
+        if (pruneCopies || lost.isNotEmpty()) homeLayoutRepository.pruneShortcutCopies()
         lost.groupBy { it.packageName to it.userSerial }.forEach { (owner, removed) ->
             AppShortcuts.setPinned(context, owner.first, owner.second, removed.first().shortcutIds)
             for (pin in removed) {

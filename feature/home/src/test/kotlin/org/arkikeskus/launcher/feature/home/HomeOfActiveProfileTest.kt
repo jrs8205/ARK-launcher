@@ -201,6 +201,44 @@ class HomeOfActiveProfileTest {
         assertThat(shells).hasSize(1)
     }
 
+    @Test fun homeResumeChecksShortcutAccess() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.STARTED
+        val present = mutableStateOf(true)
+        val vm = whileTheMainLooperTurns { wiring.homeViewModel() }
+        val glow = ChargeGlowViewModel(BatteryMonitor(context))
+        try {
+            val launcher = org.robolectric.Shadows.shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java))
+            launcher.setHasShortcutHostPermission(false)
+            whileTheMainLooperTurns { wiring.appRepository.refreshShortcutAccess() }
+            compose.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    if (present.value) HomeScreen(loaded(1), viewModel = vm, chargeGlow = glow,
+                        onOpenDrawer = {}, onOpenSettings = {}, onManageProfiles = {})
+                }
+            }
+            compose.waitForIdle()
+            val access = wiring.appRepository.shortcutAccess
+            val before = access.value
+            launcher.setHasShortcutHostPermission(true)
+            compose.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+            whileTheMainLooperTurns("home resume to report changed shortcut access") {
+                access.first { it != before }
+            }
+            assertThat(access.value).isEqualTo(before + 1)
+        } finally {
+            present.value = false
+            compose.waitForIdle()
+            wiring.clear(vm)
+            wiring.close()
+        }
+    }
+
     @Test fun stoppingDuringAnInPlaceSwitchDropsTheHeldHomeBeforeSettingsReturns() {
         val owner = object : LifecycleOwner {
             val registry = LifecycleRegistry.createUnsafe(this)

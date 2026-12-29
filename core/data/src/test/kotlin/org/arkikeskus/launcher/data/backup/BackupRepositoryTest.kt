@@ -3,6 +3,9 @@ package org.arkikeskus.launcher.data.backup
 import androidx.room.Room
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.arkikeskus.launcher.data.ShortcutCopies
+import org.arkikeskus.launcher.data.ShortcutPinLock
 import kotlinx.coroutines.test.runTest
 import org.arkikeskus.launcher.data.FakeAppRowResolver
 import org.arkikeskus.launcher.data.InMemoryDataStore
@@ -142,6 +145,35 @@ class BackupRepositoryTest {
 
         assertThat(columnsWhenTheLayoutWasWritten).isEqualTo(6)
         assertThat(dao.getAll().map { it.key }).containsExactly("a/A/0")
+    }
+
+    @Test fun onlyACommittedRestoreDropsTheReplacedShortcutCopy() = runTest {
+        val copies = ShortcutCopies(RuntimeEnvironment.getApplication())
+        val original = HomeItemEntity(packageName = "browser", shortcutId = "page", page = 0, cellX = 0, cellY = 0)
+        val row = original.copy(id = dao.insert(original))
+        copies.save(dao, row, "Page", androidx.core.graphics.createBitmap(168, 168)) { true }
+        val empty = doc(mapOf("home_columns" to 4))
+        val failed = runCatching { repo(ObservedDao(dao, fail = true)).restoreDocument(empty, emptyList()) }
+        assertThat(failed.exceptionOrNull()).hasMessageThat().isEqualTo("disk full")
+        assertThat(copies.read(row)?.label).isEqualTo("Page")
+        repo().restoreDocument(empty, emptyList())
+        assertThat(copies.read(row)).isNull()
+    }
+
+    @Test fun aWriteWaitingBehindTheLastRemovalCannotRecreateTheFile() = runTest {
+        val copies = ShortcutCopies(RuntimeEnvironment.getApplication())
+        val original = HomeItemEntity(packageName = "browser", shortcutId = "page", page = 0, cellX = 0, cellY = 0)
+        val row = original.copy(id = dao.insert(original))
+        val image = androidx.core.graphics.createBitmap(168, 168)
+        lateinit var save: kotlinx.coroutines.Job
+        ShortcutPinLock.withLock {
+            save = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                copies.save(dao, row, "Late", image) { true }
+            }
+            dao.replaceEveryProfile(emptyList())
+        }
+        save.join()
+        assertThat(copies.read(row)).isNull()
     }
 
     @Test

@@ -1,6 +1,11 @@
 package org.arkikeskus.launcher.data
 
 import android.graphics.Rect
+import android.content.pm.ShortcutInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import android.os.Bundle
 import android.os.Process
 import android.os.UserHandle
@@ -27,6 +32,25 @@ class AppRepository @Inject constructor(
     private val privateSpace: PrivateSpaceRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
+    private val shortcutAccessRevision = MutableStateFlow(0)
+    val shortcutAccess = shortcutAccessRevision.asStateFlow()
+    private var lastPermission: Boolean? = null
+    private var hasReadPermission = false
+
+    /** Called on return to the foreground. Profile changes have their own signal below. */
+    suspend fun refreshShortcutAccess() {
+        val permission = withContext(Dispatchers.IO) { source.shortcutPermission() }
+        // Startup already sweeps the layout. Later failed checks and recovery both need a refresh.
+        val changed = hasReadPermission && (permission == null || permission != lastPermission)
+        lastPermission = permission
+        hasReadPermission = true
+        if (changed) shortcutAccessRevision.update { it + 1 }
+    }
+
+    /** Visible ids only. A null value means draw the stored row without a live answer. */
+    fun homeShortcuts(pkg: String, serial: Long, ids: Collection<String>, apps: List<AppItem>): Map<String, ShortcutInfo?> =
+        source.homeShortcuts(pkg, serial, ids, apps)
+
     /**
      * All launchable apps, sorted by (effective) label, updating on install/remove/change. Any
      * user-chosen custom label (see [SettingsRepository.customLabels]) is applied over the system
@@ -44,7 +68,7 @@ class AppRepository @Inject constructor(
      */
     val apps: Flow<List<AppItem>> = combine(
         // A profile added, removed or toggled is not a package event: re-query on its broadcast.
-        source.appsFlow(reloadSignals = profiles.changes),
+        source.appsFlow(reloadSignals = profiles.changes.onEach { shortcutAccessRevision.update { it + 1 } }),
         settingsRepository.customLabels,
         settingsRepository.customIcons,
     ) { apps, labels, icons ->
