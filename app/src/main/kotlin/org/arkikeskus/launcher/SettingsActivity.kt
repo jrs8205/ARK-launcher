@@ -17,6 +17,11 @@ class SettingsActivity : ComponentActivity() {
     @Inject
     lateinit var workProfileRepository: WorkProfileRepository
 
+    override fun onResume() {
+        super.onResume()
+        updateLauncherRecents(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

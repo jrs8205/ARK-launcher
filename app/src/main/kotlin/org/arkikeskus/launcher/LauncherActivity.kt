@@ -169,6 +169,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateLauncherRecents(this)
         wasForeground = true
     }
 
