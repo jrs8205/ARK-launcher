@@ -103,6 +103,13 @@ internal fun DrawerRows(
             )
         }
     }
+    SettingRow("A26") {
+        SwitchRow(
+            stringResource(R.string.settings_drawer_keyboard),
+            stringResource(R.string.settings_drawer_keyboard_desc),
+            s.drawerKeyboard, actions::setDrawerKeyboard, enabled = s.showDrawerSearch,
+        )
+    }
     SettingRow("A23") {
         SwitchRow(
             stringResource(R.string.settings_drawer_search_bottom),
@@ -113,8 +120,36 @@ internal fun DrawerRows(
         )
     }
     ContactsSearchRow(s, actions)
+    val modes = listOf(
+        "off" to R.string.settings_card_off, "most" to R.string.settings_card_most, "new" to R.string.settings_card_new,
+    )
+    val mode = when {
+        !s.showFrequentApps -> "off"
+        s.newestApps -> "new"
+        else -> "most"
+    }
+    var choosing by rememberSaveable(s.homeProfileId) { mutableStateOf<String?>(null) }
     SettingRow("A7") {
-        SwitchRow(stringResource(R.string.settings_frequent_apps), s.showFrequentApps, actions::setShowFrequentApps)
+        ExpressiveActionRow(
+            label = stringResource(R.string.settings_apps_card),
+            description = stringResource(modes.first { it.first == mode }.second),
+        ) { choosing = "card" }
+    }
+    val rows = if (s.twoAppRows) "2" else "1"
+    SettingRow("A27") {
+        ExpressiveActionRow(
+            label = stringResource(R.string.settings_apps_rows), description = rows, enabled = s.showFrequentApps,
+        ) { choosing = "rows" }
+    }
+    if (choosing == "card") {
+        ChoicePicker(R.string.settings_apps_card, modes, mode,
+            onPick = { actions.setAppsCard(it != "off", it == "new"); choosing = null },
+            onDismiss = { choosing = null })
+    }
+    if (choosing == "rows" && s.showFrequentApps) {
+        ChoicePicker(R.string.settings_apps_rows, listOf("1" to R.string.settings_rows_one, "2" to R.string.settings_rows_two), rows,
+            onPick = { actions.setTwoAppRows(it == "2"); choosing = null },
+            onDismiss = { choosing = null })
     }
     SettingRow("A24") { CountSystemUsageToggle(on = s.countSystemUsage, onSet = actions::setCountSystemUsage) }
     SettingRow("A8") {

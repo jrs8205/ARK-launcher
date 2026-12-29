@@ -198,7 +198,15 @@
     <string name="settings_hide_navigation_bar_desc">Home screen and app drawer. Swipe up from the bottom edge to show it for a moment.</string>
     <string name="settings_status_bar">Status bar (clock, battery, signal)</string>
     <string name="settings_status_bar_scrim">Status bar background darkness</string>
-    <string name="settings_frequent_apps">Most used apps</string>
+    <string name="settings_drawer_keyboard">Open the keyboard with the app drawer</string>
+    <string name="settings_drawer_keyboard_desc">The search field is ready for typing as soon as the app drawer opens.</string>
+    <string name="settings_apps_card">Apps card</string>
+    <string name="settings_card_off">Off</string>
+    <string name="settings_card_most">Most used</string>
+    <string name="settings_card_new">Newly installed</string>
+    <string name="settings_apps_rows">Rows in the apps card</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Count apps opened elsewhere</string>
     <string name="settings_count_system_usage_desc">Apps opened from a notification, a widget or another app count for the most used apps too. Needs usage access, given in Android\'s settings.</string>
     <string name="settings_count_system_usage_needs_access">Usage access is not given yet, so nothing is counted from elsewhere. Give it under Permissions.</string>

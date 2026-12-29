@@ -18,6 +18,40 @@ import org.junit.Test
  */
 class SettingsRepositoryTest {
 
+    @Test fun drawerChoicesReadOldAndNewBackups() = runTest {
+        val repo = newRepository()
+        for (enabled in listOf(false, true)) {
+            repo.importRaw(mapOf("show_frequent_apps" to enabled))
+            val old = repo.settings.first()
+            assertThat(old.showFrequentApps).isEqualTo(enabled)
+            assertThat(old.drawerKeyboard || old.newestApps || old.twoAppRows).isFalse()
+        }
+        repo.setDrawerKeyboard(true)
+        repo.setAppsCard(true, true)
+        repo.setTwoAppRows(true)
+        val target = newRepository()
+        target.importRaw(repo.exportRaw())
+        val s = target.settings.first()
+        assertThat(s.drawerKeyboard && s.newestApps && s.twoAppRows && s.showFrequentApps).isTrue()
+        target.setAppsCard(true, false)
+        assertThat(target.settings.first().newestApps).isFalse()
+        target.setAppsCard(false, false)
+        assertThat(target.settings.first().showFrequentApps).isFalse()
+    }
+
+    @Test fun shortcutEditsSurviveBackupAndCannotInjectAnotherKey() = runTest {
+        val repo = newRepository()
+        val key = "browser/page/0"
+        repo.editShortcut(key, null, " Site\nfake/other/0\tOops ", true)
+        val target = newRepository()
+        target.importRaw(repo.exportRaw())
+        assertThat(target.shortcutLabels.first()).containsExactly(key, "Site fake/other/0 Oops")
+        target.editShortcut(key, null, "Publisher", false)
+        assertThat(target.shortcutLabels.first().getValue(key)).startsWith("Site")
+        target.editShortcut(key, null, " ", true)
+        assertThat(target.shortcutLabels.first()).isEmpty()
+    }
+
     @Test fun newDockAndFolderPreferencesKeepTheirBackupTypesAndProfileOwnership() = runTest {
         val own = org.arkikeskus.launcher.data.profile.HomeProfileKeys.PER_PROFILE
         val shared = org.arkikeskus.launcher.data.profile.HomeProfileKeys.SHARED

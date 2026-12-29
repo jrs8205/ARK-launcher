@@ -31,6 +31,7 @@
     <string name="search_contact_call">Ring</string>
     <string name="search_contact_message">Meddelande</string>
     <string name="drawer_frequent_apps">Mest använda</string>
+    <string name="drawer_new_apps">Nya appar</string>
     <string name="search_clear">Rensa sökningen</string>
     <string name="search_no_results">Inga resultat hittades</string>
     <string name="drawer_tab_personal">Privat</string>

@@ -83,6 +83,28 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
+@org.robolectric.annotation.Implements(android.content.pm.LauncherActivityInfo::class)
+class DrawerInstallDates {
+    @org.robolectric.annotation.RealObject private lateinit var activity: android.content.pm.LauncherActivityInfo
+
+    @org.robolectric.annotation.Implementation
+    fun getFirstInstallTime(): Long {
+        val pkg = activity.componentName.packageName
+        reads.add(pkg)
+        if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) return 0
+        return when (pkg) {
+            "com.notes" -> 200
+            "com.docs", "com.mail" -> 100
+            else -> throw SecurityException()
+        }
+    }
+
+    companion object {
+        val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val release = java.util.concurrent.CountDownLatch(1)
+    }
+}
+
 /**
  * What the drawer leaves behind when it goes: HOME takes its windows (a folder's sheet, the Edit
  * dialog) with it, and ANY way of closing it — a pull-down, Back from an app — clears the query (and
@@ -136,8 +158,11 @@ class AppDrawerScreenTest {
     }
 
     private var hides = 0
+    private var shows = 0
+    private val settledOpen = mutableStateOf(true)
+    private val shownProfile = mutableStateOf<Long?>(null)
     private val keyboard = object : SoftwareKeyboardController {
-        override fun show() = Unit
+        override fun show() { shows++ }
         override fun hide() { hides++ }
     }
 
@@ -165,6 +190,63 @@ class AppDrawerScreenTest {
         val folder = layout("Tools").layoutInput.style
         assertThat(folder.fontSize).isEqualTo(app.fontSize)
         assertThat(folder.lineHeight).isEqualTo(app.lineHeight)
+    }
+
+    @Test fun keyboardWaitsForTheOpenDrawerAndTheRightProfileAndStaysClosedAfterBack() {
+        whileTheMainLooperTurns { wiring.settingsRepository.setDrawerKeyboard(true) }
+        settledOpen.value = false
+        show(recordKeyboard = true)
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        field.assertIsNotFocused()
+        assertThat(shows).isEqualTo(0)
+        shownProfile.value = 2
+        settledOpen.value = true
+        settle()
+        assertThat(shows).isEqualTo(0)
+        shownProfile.value = 1
+        settle()
+        field.assertIsFocused()
+        assertThat(shows).isEqualTo(1)
+        keyboard.hide()
+        settledOpen.value = false
+        settle()
+        settledOpen.value = true
+        viewModel.onDrawerOpened()
+        settle()
+        assertThat(shows).isEqualTo(1)
+        drawerOpen.value = false
+        settle()
+        field.assertIsNotFocused()
+        drawerOpen.value = true
+        settle()
+        field.assertIsFocused()
+        assertThat(shows).isEqualTo(2)
+    }
+
+    @Test fun keyboardStillOpensAfterHomeWasPressedWithTheDrawerClosed() {
+        whileTheMainLooperTurns { wiring.settingsRepository.setDrawerKeyboard(true) }
+        drawerOpen.value = false
+        show(recordKeyboard = true)
+        compose.runOnIdle { homeSignals.tryEmit(true) }
+        settle()
+        drawerOpen.value = true
+        settle()
+        assertThat(shows).isEqualTo(1)
+    }
+
+    @Test fun keyboardOffAndHiddenSearchNeverRequestFocus() {
+        show(recordKeyboard = true)
+        compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG).assertIsNotFocused()
+        drawerOpen.value = false
+        settle()
+        whileTheMainLooperTurns {
+            wiring.settingsRepository.setShowDrawerSearch(false)
+            wiring.settingsRepository.setDrawerKeyboard(true)
+        }
+        awaitState("hidden") { !it.showSearch }
+        drawerOpen.value = true
+        settle()
+        assertThat(shows).isEqualTo(0)
     }
 
     @Test fun draggingFromTopSearchReleasesKeyboardOnlyOnMovement() = dragSearch(false)
@@ -233,6 +315,8 @@ class AppDrawerScreenTest {
                     onOpenSettings = {},
                     homeSignals = homeSignals,
                     drawerOpen = drawerOpen.value,
+                    settledOpen = settledOpen.value,
+                    shownHomeProfile = shownProfile.value,
                     dragController = drag,
                     onDragOutStart = { dragOuts++ },
                     viewModel = viewModel,
@@ -774,6 +858,88 @@ class AppDrawerScreenTest {
         viewModel.onAppClick(mail) // a launch is what puts an app on the card
         awaitState("the card has the app") { s -> s.searchAtBottom == searchAtBottom && s.frequentApps.any { it.key == mail.key } }
         settle()
+    }
+
+    @Config(shadows = [DrawerInstallDates::class])
+    @Test fun onlyNewestNeedsDatesAndItWaitsForAllOfThem() {
+        val settings = wiring.settingsRepository
+        show()
+        assertThat(DrawerInstallDates.reads).isEmpty()
+        whileTheMainLooperTurns { settings.setAppsCard(true, false) }
+        awaitState("most used") { it.showFrequentApps }
+        assertThat(DrawerInstallDates.reads).isEmpty()
+        try {
+            whileTheMainLooperTurns { settings.setAppsCard(true, true) }
+            awaitState("background install lookup") { DrawerInstallDates.reads.isNotEmpty() }
+            compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertDoesNotExist()
+            compose.onNodeWithText(mailApp).assertIsDisplayed()
+        } finally {
+            DrawerInstallDates.release.countDown()
+        }
+        awaitState("install times") { it.frequentApps.isNotEmpty() }
+        val state = viewModel.uiState.value
+        assertThat(state.frequentApps.map { it.packageName }).containsExactly(notesApp, docsApp, mailApp, mapsApp).inOrder()
+        awaitText("New apps")
+        drawerOpen.value = false
+        settle()
+        drawerOpen.value = true
+        settle()
+        assertThat(DrawerInstallDates.reads).containsExactlyElementsIn(state.apps.map { it.packageName }.distinct())
+    }
+
+    @Test fun newestTiesUseTheWholeKeyAndInvalidTimesComeLast() {
+        val item = org.arkikeskus.launcher.model.AppItem("pkg", "B", android.os.Process.myUserHandle(), 0, "One")
+        val apps = listOf(item, item.copy(className = "A"), item.copy(packageName = "other", label = "Abc"))
+        assertThat(newestFirst(apps, mapOf("pkg/0" to 10L, "other/0" to -1L)))
+            .containsExactly(apps[1], item, apps[2]).inOrder()
+    }
+
+    @Test fun mostUsedAlsoFillsTwoRows() {
+        whileTheMainLooperTurns {
+            wiring.settingsRepository.setDrawerColumns(3)
+            wiring.settingsRepository.setTwoAppRows(true)
+            wiring.settingsRepository.setShowFrequentApps(true)
+        }
+        show()
+        val apps = viewModel.uiState.value.apps.take(4)
+        apps.forEach { viewModel.onAppClick(it) }
+        awaitState("second most used row") { it.frequentApps.size == 4 }
+        settle()
+        compose.onNodeWithText("Most used").assertIsDisplayed()
+        assertThat(cardTiles()).hasSize(4)
+    }
+
+    private fun cardTiles() = compose.onAllNodes(
+        hasAnyAncestor(hasTestTag(DRAWER_FREQUENT_TAG)) and androidx.compose.ui.test.hasClickAction(),
+    ).fetchSemanticsNodes().filter { it.boundsInRoot.height > 0 }
+
+    @Test fun twoRowsShrinkAboveTheKeyboard() = shrinkingCard(true)
+    @Test fun twoRowsShrinkWithoutSearch() = shrinkingCard(false)
+
+    private fun shrinkingCard(search: Boolean) {
+        whileTheMainLooperTurns {
+            val settings = wiring.settingsRepository
+            settings.setDrawerColumns(3)
+            settings.setShowDrawerSearch(search)
+            settings.setDrawerSearchAtBottom(true)
+            settings.setAppsCard(true, true)
+            settings.setTwoAppRows(true)
+            settings.setDrawerKeyboard(true)
+        }
+        show(480.dp, recordKeyboard = true)
+        awaitState("new apps") { it.frequentApps.size >= 4 }
+        settle()
+        if (search) compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG).assertIsFocused()
+        assertThat(cardTiles().map { it.boundsInRoot.top }.distinct()).hasSize(2)
+        compose.runOnIdle { windowHeight.value = if (search) 390.dp else 300.dp }
+        settle()
+        compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertIsDisplayed()
+        assertThat(cardTiles().map { it.boundsInRoot }).hasSize(3)
+        val grid = compose.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode()
+        assertThat(grid.size.height).isAtLeast(with(compose.density) { 56.dp.roundToPx() })
+        compose.runOnIdle { windowHeight.value = 120.dp }
+        settle()
+        compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertIsNotDisplayed()
     }
 
     @Test fun bottomCardWithoutSearchReleasesFocusWhenTheWindowShrinks() {

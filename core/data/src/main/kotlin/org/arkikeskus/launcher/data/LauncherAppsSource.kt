@@ -23,6 +23,10 @@ import android.os.UserManager
 import androidx.annotation.RequiresApi
 import coil3.ImageLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -305,9 +309,12 @@ class LauncherAppsSource @Inject constructor(
         // a burst of package events (install storms, batch updates). Serializing guarantees the
         // newest scan is emitted last; conflation coalesces the burst into one rescan.
         val reloads = Channel<Unit>(Channel.CONFLATED)
-        fun reload() { reloads.trySend(Unit) }
+        fun reload() {
+            installListing.value = ListingSnapshot()
+            reloads.trySend(Unit)
+        }
         launch(Dispatchers.IO) {
-            for (unused in reloads) scanApps { trySend(it) }
+            for (unused in reloads) scanApps(installListing.value) { trySend(it) }
         }
         launch { reloadSignals.collect { reload() } }
 
@@ -413,6 +420,30 @@ class LauncherAppsSource @Inject constructor(
         }
     }
 
+    // A package event invalidates a slow reading immediately, even during the scan itself.
+    private class ListingSnapshot(val activities: List<Scanned>? = null)
+    private val installListing = MutableStateFlow(ListingSnapshot())
+
+    /** Only collected for the newest-apps card. Reuse the general listing, never the private one.
+     * firstInstallTime is a package-manager call, so do it once per package and user off the UI thread. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val installTimes: Flow<Map<String, Long>?> = installListing.transformLatest { snapshot ->
+        emit(null)
+        val activities = snapshot.activities ?: return@transformLatest
+        val dates = withContext(Dispatchers.IO) {
+            val result = mutableMapOf<String, Long>()
+            for (activity in activities) {
+                currentCoroutineContext().ensureActive()
+                if (installListing.value !== snapshot) break
+                result.getOrPut("${activity.packageName}/${activity.serial}") {
+                    runCatching { activity.info.firstInstallTime }.getOrDefault(0L)
+                }
+            }
+            result
+        }
+        if (installListing.value === snapshot) emit(dates)
+    }
+
     /** A launcher activity of one profile, as a scan listed it. */
     private class Scanned(val info: LauncherActivityInfo, val user: UserHandle, val serial: Long) {
         val packageName: String = info.componentName.packageName
@@ -428,7 +459,7 @@ class LauncherAppsSource @Inject constructor(
      * turned out to have changed. See [AppLabelCache] for why: reading a label opens the package's
      * resources, and the home rows wait for this list.
      */
-    private suspend fun scanApps(send: (List<AppItem>) -> Unit) {
+    private suspend fun scanApps(started: ListingSnapshot, send: (List<AppItem>) -> Unit) {
         labelCache.prepare(context.resources.configuration.locales.toLanguageTags())
         // BEFORE the listing: the activities listed are snapshots, so a package event after this point
         // makes any label read from them suspect (AppLabelCache.Reading).
@@ -489,6 +520,8 @@ class LauncherAppsSource @Inject constructor(
             label
         })
 
+        // The home screen can already use the first list. A later label correction reuses its dates.
+        installListing.compareAndSet(started, ListingSnapshot(scanned))
         labelCache.retain(scanned.mapTo(HashSet()) { it.key })
         val unverified = labelCache.unverified()
         if (unverified.isNotEmpty()) {

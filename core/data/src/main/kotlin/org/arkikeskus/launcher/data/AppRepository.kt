@@ -11,6 +11,11 @@ import android.os.Process
 import android.os.UserHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -81,6 +86,16 @@ class AppRepository @Inject constructor(
                 .sortedBy { it.label.lowercase() }
         }
     }.shareIn(scope, SharingStarted.Eagerly, replay = 1)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val installTimes = settingsRepository.settings
+        .map { if (it.showFrequentApps && it.newestApps) it.homeProfileId else null }
+        .distinctUntilChanged()
+        .flatMapLatest { profile ->
+            if (profile == null) flowOf(null)
+            else source.installTimes.map { dates -> dates?.let { profile to it } }
+        }
+        .stateIn(scope, SharingStarted.Lazily, null)
 
     /** See [LauncherAppsSource.packageEvents] (batches, for one collector). */
     val packageEvents: Flow<Set<String>> get() = source.packageEvents

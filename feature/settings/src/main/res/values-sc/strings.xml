@@ -198,7 +198,15 @@
     <string name="settings_hide_navigation_bar_desc">Ischermu printzipale e calàsciu de sas aplicatziones. Trìsina cara a susu dae s\'oru de bassu pro l\'ammustrare pro unu momentu.</string>
     <string name="settings_status_bar">Istanga de istadu (rellògiu, bateria, signale)</string>
     <string name="settings_status_bar_scrim">Iscuridade de s\'isfundu de s\'istanga de istadu</string>
-    <string name="settings_frequent_apps">Aplicatziones prus impreadas</string>
+    <string name="settings_drawer_keyboard">Aberi sa tastiera cun su calàsciu de sas aplicatziones</string>
+    <string name="settings_drawer_keyboard_desc">Podes iscrìere in su campu de chirca appena si aberit su calàsciu de sas aplicatziones.</string>
+    <string name="settings_apps_card">Ischeda de sas aplicatziones</string>
+    <string name="settings_card_off">Disativadu</string>
+    <string name="settings_card_most">Prus impreadas</string>
+    <string name="settings_card_new">Installadas de pagu</string>
+    <string name="settings_apps_rows">Rigas in s’ischeda de sas aplicatziones</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Conta sas aplicatziones abertas in àteros logos</string>
     <string name="settings_count_system_usage_desc">Sas aplicatziones abertas dae una notìfica, dae unu trastu o dae un\'àtera aplicatzione contant fintzas pro sas aplicatziones prus impreadas. Bisòngiat s\'atzessu a sos datos de impreu, chi si cuntzedet in sas impostatziones de Android.</string>
     <string name="settings_count_system_usage_needs_access">S\'atzessu a sos datos de impreu no est cuntzèdidu ancora, e duncas non si contat nudda dae àteros logos. Cuntzede·lu in Permissos.</string>

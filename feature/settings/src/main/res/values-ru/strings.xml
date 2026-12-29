@@ -204,7 +204,15 @@
     <string name="settings_hide_navigation_bar_desc">Главный экран и меню приложений. Проведите вверх от нижнего края, чтобы показать её на мгновение.</string>
     <string name="settings_status_bar">Строка состояния (часы, батарея, сигнал)</string>
     <string name="settings_status_bar_scrim">Затемнение фона строки состояния</string>
-    <string name="settings_frequent_apps">Часто используемые приложения</string>
+    <string name="settings_drawer_keyboard">Открывать клавиатуру вместе со списком приложений</string>
+    <string name="settings_drawer_keyboard_desc">В поле поиска можно вводить текст сразу после открытия списка приложений.</string>
+    <string name="settings_apps_card">Карточка приложений</string>
+    <string name="settings_card_off">Выкл.</string>
+    <string name="settings_card_most">Часто используемые</string>
+    <string name="settings_card_new">Недавно установленные</string>
+    <string name="settings_apps_rows">Строки в карточке приложений</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Учитывать приложения, открытые в других местах</string>
     <string name="settings_count_system_usage_desc">Приложения, открытые из уведомления, виджета или другого приложения, тоже учитываются в часто используемых. Нужен доступ к истории использования, он выдаётся в настройках Android.</string>
     <string name="settings_count_system_usage_needs_access">Доступ к истории использования ещё не выдан, поэтому открытия из других мест не учитываются. Выдайте его в разделе Разрешения.</string>

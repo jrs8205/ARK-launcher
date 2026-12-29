@@ -201,7 +201,15 @@
     <string name="settings_hide_navigation_bar_desc">Pantalla de inicio y cajón de aplicaciones. Desliza hacia arriba desde el borde inferior para mostrarla un momento.</string>
     <string name="settings_status_bar">Barra de estado (reloj, batería, señal)</string>
     <string name="settings_status_bar_scrim">Oscurecimiento de la barra de estado</string>
-    <string name="settings_frequent_apps">Aplicaciones más usadas</string>
+    <string name="settings_drawer_keyboard">Abrir el teclado con el cajón de aplicaciones</string>
+    <string name="settings_drawer_keyboard_desc">Puedes escribir en el campo de búsqueda en cuanto se abra el cajón de aplicaciones.</string>
+    <string name="settings_apps_card">Tarjeta de aplicaciones</string>
+    <string name="settings_card_off">Desactivado</string>
+    <string name="settings_card_most">Más usadas</string>
+    <string name="settings_card_new">Recién instaladas</string>
+    <string name="settings_apps_rows">Filas en la tarjeta de aplicaciones</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Contar las apps abiertas desde otros sitios</string>
     <string name="settings_count_system_usage_desc">Las apps abiertas desde una notificación, un widget u otra app también cuentan para las más usadas. Requiere el acceso de uso, que se concede en los ajustes de Android.</string>
     <string name="settings_count_system_usage_needs_access">Aún no se ha concedido el acceso de uso, así que no se cuenta nada de otros sitios. Concédelo en Permisos.</string>

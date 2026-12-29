@@ -31,6 +31,7 @@
     <string name="search_contact_call">Ara</string>
     <string name="search_contact_message">Mesaj</string>
     <string name="drawer_frequent_apps">En çok kullanılanlar</string>
+    <string name="drawer_new_apps">Yeni uygulamalar</string>
     <string name="search_clear">Aramayı temizle</string>
     <string name="search_no_results">Sonuç bulunamadı</string>
     <string name="drawer_tab_personal">Kişisel</string>

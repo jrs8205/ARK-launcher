@@ -816,6 +816,28 @@ class HomeProfileRepositoryTest {
         assertThat(store.list().map { it.id }).containsExactly(1L, work.id, copy.id).inOrder()
     }
 
+    @Test fun theDrawerPreferencesStayWithTheirProfileButTheShortcutNameTravels() = runTest {
+        val work = created("Work", copyCurrent = false)
+        settings.setDrawerKeyboard(true)
+        settings.setAppsCard(true, true)
+        settings.setTwoAppRows(true)
+        val pack = CustomIcon.FromPack("com.pack", "people")
+        val key = "chat/team/0"
+        var writes = 0
+        main.afterWrite = { writes++ }
+        settings.editShortcut(key, pack, "Team", true)
+        main.afterWrite = null
+        assertThat(writes).isEqualTo(1)
+        profiles.switchTo(work.id)
+        val other = settings.settings.first()
+        assertThat(other.drawerKeyboard || other.newestApps || other.twoAppRows || other.showFrequentApps).isFalse()
+        assertThat(settings.shortcutLabels.first()).containsEntry(key, "Team")
+        assertThat(settings.shortcutIcons.first()).containsEntry(key, pack)
+        profiles.switchTo(1)
+        val home = settings.settings.first()
+        assertThat(home.drawerKeyboard && home.newestApps && home.twoAppRows && home.showFrequentApps).isTrue()
+    }
+
     /**
      * Review round 8. The icon the user picked for a pinned shortcut is one value for every profile. A profile's
      * deletion left it behind when the shortcut was on that profile's home screen alone: pinned again later, the

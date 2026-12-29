@@ -198,7 +198,15 @@
     <string name="settings_hide_navigation_bar_desc">Startbildschirm und App-Übersicht. Vom unteren Rand nach oben wischen, um sie kurz einzublenden.</string>
     <string name="settings_status_bar">Statusleiste (Uhr, Akku, Signal)</string>
     <string name="settings_status_bar_scrim">Abdunklung hinter der Statusleiste</string>
-    <string name="settings_frequent_apps">Meistgenutzte Apps</string>
+    <string name="settings_drawer_keyboard">Tastatur mit dem App-Drawer öffnen</string>
+    <string name="settings_drawer_keyboard_desc">Du kannst sofort ins Suchfeld tippen, wenn sich der App-Drawer öffnet.</string>
+    <string name="settings_apps_card">App-Karte</string>
+    <string name="settings_card_off">Aus</string>
+    <string name="settings_card_most">Meistgenutzt</string>
+    <string name="settings_card_new">Neu installiert</string>
+    <string name="settings_apps_rows">Zeilen auf der App-Karte</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Anderswo geöffnete Apps mitzählen</string>
     <string name="settings_count_system_usage_desc">Auch Apps, die über eine Benachrichtigung, ein Widget oder eine andere App geöffnet werden, zählen zu den meistgenutzten. Erfordert den Nutzungsdatenzugriff in den Android-Einstellungen.</string>
     <string name="settings_count_system_usage_needs_access">Der Nutzungsdatenzugriff fehlt noch, daher wird nichts von anderswo mitgezählt. Erteile ihn unter Berechtigungen.</string>

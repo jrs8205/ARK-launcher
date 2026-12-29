@@ -91,8 +91,11 @@ data class LauncherSettings(
     val weatherAppKey: String = "",
     /** Lock the desktop layout: when true, home + dock items can't be moved, removed, or added. */
     val desktopLocked: Boolean = false,
-    /** Show a "most used" row (top apps by decayed launch frequency) above the drawer's app list. */
+    /** Apps card on/off, including newly installed apps. Older backups only have this flag. */
     val showFrequentApps: Boolean = false,
+    val drawerKeyboard: Boolean = false,
+    val newestApps: Boolean = false,
+    val twoAppRows: Boolean = false,
     /** Reopen the app drawer scrolled back to the top (Pixel-style) rather than remembering the last
      *  scroll position — keeps the "most used" row and A–Z start visible on every open. */
     val drawerOpensAtTop: Boolean = true,

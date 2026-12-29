@@ -31,6 +31,7 @@
     <string name="search_contact_call">Ligar</string>
     <string name="search_contact_message">Mensagem</string>
     <string name="drawer_frequent_apps">Mais usados</string>
+    <string name="drawer_new_apps">Novos apps</string>
     <string name="search_clear">Limpar pesquisa</string>
     <string name="search_no_results">Nenhum resultado encontrado</string>
     <string name="drawer_tab_personal">Pessoal</string>

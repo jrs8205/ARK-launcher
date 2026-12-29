@@ -71,6 +71,10 @@ import org.arkikeskus.launcher.model.IconShape
  *  for it in place of its preview, if any. */
 data class DrawerFolderUi(val id: Long, val name: String, val apps: List<AppItem>, val icon: CustomIcon? = null)
 
+internal fun newestFirst(apps: List<AppItem>, times: Map<String, Long>): List<AppItem> =
+    apps.sortedWith(compareByDescending<AppItem> { (times[it.badgeKey] ?: 0L).coerceAtLeast(0L) }
+        .thenBy { it.label.lowercase() }.thenBy { it.key })
+
 /** The work profile as the Work tab needs it; see `WorkProfile` in core/data for the fields. */
 data class WorkProfileUi(val paused: Boolean, val canPause: Boolean, val transitioning: Boolean)
 
@@ -147,6 +151,10 @@ data class AppDrawerUiState(
     val settingResults: List<SearchResult.Setting> = emptyList(),
     val contactResults: List<SearchResult.Contact> = emptyList(),
     val desktopLocked: Boolean = false,
+    val settingsReady: Boolean = false,
+    val drawerKeyboard: Boolean = false,
+    val newestApps: Boolean = false,
+    val twoAppRows: Boolean = false,
     val showFrequentApps: Boolean = false,
     val frequentApps: List<AppItem> = emptyList(),
     val appLabelTextScale: Float = 1f,
@@ -299,6 +307,10 @@ class AppDrawerViewModel @Inject constructor(
             iconPackPackage = settings.iconPackPackage,
             iconShape = settings.iconShape,
             desktopLocked = settings.desktopLocked,
+            settingsReady = true,
+            drawerKeyboard = settings.drawerKeyboard,
+            newestApps = settings.newestApps,
+            twoAppRows = settings.twoAppRows,
             showFrequentApps = settings.showFrequentApps,
             appLabelTextScale = settings.appLabelTextScale,
             iconScale = settings.drawerIconScale,
@@ -364,7 +376,7 @@ class AppDrawerViewModel @Inject constructor(
         }
     }.combine(appUsageRepository.usage) { state, usage ->
         // Only the idle drawer gets a "most used" row; search keeps its own relevance order.
-        if (!state.showFrequentApps || state.query.isNotBlank()) {
+        if (!state.showFrequentApps || state.newestApps || state.query.isNotBlank()) {
             state
         } else {
             val now = System.currentTimeMillis()
@@ -377,10 +389,17 @@ class AppDrawerViewModel @Inject constructor(
                     compareByDescending<Pair<AppItem, Float>> { it.second }
                         .thenBy { it.first.label.lowercase() },
                 )
-                .take(state.columns) // one row = drawerColumns; reacts to the icon-count setting
+                .take(state.columns * if (state.twoAppRows) 2 else 1)
                 .map { it.first }
             state.copy(frequentApps = ranked)
         }
+    }.combine(appRepository.installTimes) { state, answer ->
+        val dates = answer?.takeIf { it.first == state.homeProfileId }?.second
+        if (!state.showFrequentApps || !state.newestApps || state.query.isNotBlank() ||
+            dates == null || state.apps.any { it.badgeKey !in dates }
+        ) state else state.copy(
+            frequentApps = newestFirst(state.apps, dates).take(state.columns * if (state.twoAppRows) 2 else 1),
+        )
     }.combine(drawerWallpaper.shown) { state, shown ->
         // Only while it is the picture of the profile this state is of: the store follows a switch a moment
         // late (it reads the disk first), and the previous profile's picture is not this one's.

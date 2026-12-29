@@ -35,7 +35,7 @@ class HomeProfileKeysTest {
             "base_colour", "home_columns", "home_rows", "home_page", "desktop_locked", "drawer_folders", "folder_icons",
             "icon_pack_package", "dock_opacity", "show_status_bar", "left_swipe_app_key", "hide_home_apps_from_drawer",
             // A backup file is of one profile, so when one was last exported is that profile's own.
-            "local_last_backup_time",
+            "local_last_backup_time", "drawer_keyboard", "newest_apps", "two_app_rows",
         )) {
             assertThat(HomeProfileKeys.isPerProfile(name)).isTrue()
         }

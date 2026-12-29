@@ -89,6 +89,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -190,6 +191,7 @@ fun AppDrawerScreen(
     onDragOutStart: () -> Unit = {},
     homeSignals: Flow<Boolean> = emptyFlow(),
     drawerOpen: Boolean = true,
+    settledOpen: Boolean = drawerOpen,
     /** The luminance of what shows through a see-through drawer (the wallpaper under the shell's dim, 0 = dark or
      *  unknown): with the drawer's own opacity it decides whether the drawer's text is dark or light. */
     behindLuminance: Float = 0f,
@@ -242,6 +244,19 @@ fun AppDrawerScreen(
     val windowAspect = LocalWindowInfo.current.containerSize.let { if (it.height > 0) it.width.toFloat() / it.height else 0f }
     val focusManager = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val searchFocus = remember { FocusRequester() }
+    // A drag that settles back open and a resume belong to the same opening. Do not undo Back.
+    var handled by remember { mutableStateOf(false) }
+    val ready = settledOpen && canInteract && uiState.settingsReady
+    LaunchedEffect(drawerOpen, ready) {
+        if (!drawerOpen) handled = false
+        if (ready && !handled) {
+            handled = true
+            if (uiState.drawerKeyboard && uiState.showSearch && !dragController.isIncomingFrom(DragSource.Drawer)) {
+                if (searchFocus.requestFocus()) keyboard?.show()
+            }
+        }
+    }
     // The drawer stays composed while closed (translated off-screen), so its grid scroll persists
     // across opens. When "open at top" is on, reset it to the top as the drawer closes (invisible),
     // so the next open shows the "most used" row / A–Z start instead of the last scroll position.
@@ -288,8 +303,10 @@ fun AppDrawerScreen(
     // icon picker, a folder's card, a folder's sheet with its Add-apps dialog: separate windows that
     // the drawer sliding away would leave standing over the home screen), drop search focus (which
     // hides the soft keyboard) and reset the query, so the drawer reopens fresh.
+    val inUse by rememberUpdatedState(drawerOpen)
     LaunchedEffect(homeSignals) {
         homeSignals.collect {
+            handled = inUse
             privateMenu = null
             menuTarget = null
             renameTarget = null
@@ -362,6 +379,8 @@ fun AppDrawerScreen(
         wallpaper = uiState.wallpaper,
         wallpaperBlur = drawerWallpaperBlur(uiState.blurBehindDrawer, uiState.drawerBlurStrength),
         frequentApps = uiState.frequentApps,
+        searchFocus = searchFocus,
+        newestApps = uiState.newestApps,
         folders = uiState.folders,
         mixFolders = uiState.mixDrawerFolders,
         query = uiState.query,
@@ -381,6 +400,7 @@ fun AppDrawerScreen(
         dragController = dragController,
         onDragOutStart = {
             // Keep the result under the pointer until the drawer closes, but give up text input now.
+            handled = true
             keyboard?.hide()
             onDragOutStart()
         },
@@ -627,6 +647,8 @@ private fun AppDrawerContent(
     /** How much the own picture is blurred inside the window ([drawerWallpaperBlur]). */
     wallpaperBlur: Dp,
     frequentApps: List<AppItem>,
+    searchFocus: FocusRequester,
+    newestApps: Boolean,
     folders: List<DrawerFolderUi>,
     /** Issue #22: the folders seated among the apps by name instead of leading the grid. */
     mixFolders: Boolean,
@@ -751,7 +773,6 @@ private fun AppDrawerContent(
             // Issue #33: asked for, the field sits under the apps, in reach of the thumb on a tall phone, and the
             // "most used" card sits right above it instead of leading the grid.
             val fieldAtBottom = showSearch && searchAtBottom
-            val searchFocus = remember { FocusRequester() }
             val drawerFocus = LocalFocusManager.current
             val searchField: @Composable () -> Unit = {
                 // A pill in the container colour with what is read on a container; no underline. On a see-through
@@ -811,9 +832,11 @@ private fun AppDrawerContent(
                     content = content,
                 )
             }
-            val frequentCard: @Composable () -> Unit = {
+            val frequentCard: @Composable (Int) -> Unit = { available ->
                 FrequentAppsCard(
                     apps = frequentApps,
+                    newest = newestApps,
+                    available = available,
                     columns = columns,
                     badges = badges,
                     badgeShowCount = badgeShowCount,
@@ -838,7 +861,7 @@ private fun AppDrawerContent(
                 run {
                     if (hasTopCard) {
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = { "frequent" }) {
-                            frequentCard()
+                            frequentCard(Constraints.Infinity)
                         }
                     }
                     // The folders lead, or sit among the apps by name (issue #22); each tile keeps its
@@ -974,9 +997,11 @@ private fun AppDrawerContent(
                                 searchFocus = searchFocus.takeIf { showSearch && !dragController.isIncomingFrom(DragSource.Drawer) },
                                 minimumGridHeight = 8.dp + maxOf(48.dp, drawerIconSize) + 8.dp,
                                 grid = { DrawerGrid(gridState, 0.dp, idleContent) },
-                                card = {
+                                card = { available ->
                                     if (frequentApps.isNotEmpty()) {
-                                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) { frequentCard() }
+                                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+                                            frequentCard(available - with(density) { 8.dp.roundToPx() })
+                                        }
                                     }
                                 },
                             )
@@ -1039,7 +1064,7 @@ private fun PersonalGridWithFrequentCard(
     searchFocus: FocusRequester?,
     minimumGridHeight: Dp,
     grid: @Composable () -> Unit,
-    card: @Composable () -> Unit,
+    card: @Composable (Int) -> Unit,
 ) {
     var cardVisible by remember { mutableStateOf(false) }
     var cardHasFocus by remember { mutableStateOf(false) }
@@ -1049,20 +1074,21 @@ private fun PersonalGridWithFrequentCard(
             if (searchFocus != null) searchFocus.requestFocus() else focusManager.clearFocus()
         }
     }
-    Layout(content = {
-        Box { grid() }
-        Box(
-            Modifier
-                .onFocusChanged { cardHasFocus = it.hasFocus }
-                .onPreviewKeyEvent { !cardVisible && it.key.isButtonKey }
-                .focusGroup(),
-        ) { card() }
-    }) { measurables, constraints ->
-        val measuredCard = measurables[1].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-        val fits = measuredCard.height <= constraints.maxHeight - minimumGridHeight.roundToPx()
+    SubcomposeLayout { constraints ->
+        val available = constraints.maxHeight - minimumGridHeight.roundToPx()
+        val gridBox = subcompose("grid") { Box { grid() } }.single()
+        val measuredCard = subcompose("card") {
+            Box(
+                Modifier
+                    .onFocusChanged { cardHasFocus = it.hasFocus }
+                    .onPreviewKeyEvent { !cardVisible && it.key.isButtonKey }
+                    .focusGroup(),
+            ) { card(available) }
+        }.single().measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val fits = measuredCard.height <= available
         cardVisible = fits
         val cardHeight = if (fits) measuredCard.height else 0
-        val gridArea = measurables[0].measure(constraints.copy(
+        val gridArea = gridBox.measure(constraints.copy(
             minHeight = (constraints.minHeight - cardHeight).coerceAtLeast(0),
             maxHeight = constraints.maxHeight - cardHeight,
         ))
@@ -1660,9 +1686,7 @@ private fun DrawerFolderSheet(
     }
 }
 
-/** The "most used" apps in a rounded Version C card above the alphabetical grid. The same apps also
- *  stay in the A–Z list below; this card is just a distinct quick-access shortcut row. Icons span
- *  the drawer columns (left-aligned), so the row tracks the icon-count setting. */
+/** Quick access to personal apps. The alphabetical grid still holds every app on the card. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FrequentAppsCard(
@@ -1676,6 +1700,8 @@ internal fun FrequentAppsCard(
     onAppClick: (AppItem) -> Unit,
     /** A held app and its bounds, for its menu. */
     onAppLongClick: (AppItem, Rect) -> Unit,
+    newest: Boolean = false,
+    available: Int = Constraints.Infinity,
 ) {
     val p = LocalExpressivePalette.current
     Surface(
@@ -1687,39 +1713,68 @@ internal fun FrequentAppsCard(
             .padding(bottom = 10.dp)
             .testTag(DRAWER_FREQUENT_TAG),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+        var secondVisible by remember { mutableStateOf(true) }
+        var secondFocused by remember { mutableStateOf(false) }
+        val focus = LocalFocusManager.current
+        LaunchedEffect(secondVisible, secondFocused) {
+            if (!secondVisible && secondFocused) focus.clearFocus()
+        }
+        // An unplaced row can still have semantics at its previous coordinates.
+        val secondRow = Modifier
+            .then(if (secondVisible) Modifier else Modifier.clearAndSetSemantics {})
+            .focusProperties { onEnter = { if (!secondVisible) cancelFocusChange() } }
+            .onFocusChanged { secondFocused = it.hasFocus }
+            .onPreviewKeyEvent { !secondVisible && it.key.isButtonKey }
+            .focusGroup()
+        Layout(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), content = {
             Text(
-                text = stringResource(R.string.drawer_frequent_apps),
+                text = stringResource(if (newest) R.string.drawer_new_apps else R.string.drawer_frequent_apps),
                 color = p.dim,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
             )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                apps.forEach { app ->
-                    var bounds by remember(app.key) { mutableStateOf(Rect.Zero) }
-                    // On the card's own solid surface: the palette's text, not the see-through drawer's.
-                    AppIcon(
-                        appItem = app,
-                        labelColor = p.text,
-                        showLabel = showLabels,
-                        iconSize = iconSize,
-                        badgeCount = badges[app.badgeKey] ?: 0,
-                        badgeShowCount = badgeShowCount,
-                        badgeScale = badgeScale,
-                        modifier = Modifier
-                            .weight(1f)
-                            .onGloballyPositioned { bounds = it.boundsInRoot() }
-                            .combinedClickable(
-                                onClick = { onAppClick(app) },
-                                onLongClick = { onAppLongClick(app, bounds) },
-                            )
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
-                    )
+            apps.chunked(columns).forEachIndexed { index, row ->
+                Row(modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier else secondRow)) {
+                    row.forEach { app ->
+                        var bounds by remember(app.key) { mutableStateOf(Rect.Zero) }
+                        // On the card's own solid surface: the palette's text, not the see-through drawer's.
+                        AppIcon(
+                            appItem = app,
+                            labelColor = p.text,
+                            showLabel = showLabels,
+                            iconSize = iconSize,
+                            badgeCount = badges[app.badgeKey] ?: 0,
+                            badgeShowCount = badgeShowCount,
+                            badgeScale = badgeScale,
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { bounds = it.boundsInRoot() }
+                                .combinedClickable(
+                                    onClick = { onAppClick(app) },
+                                    onLongClick = { onAppLongClick(app, bounds) },
+                                )
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                        )
+                    }
+                    // Keep icons aligned to the leftmost columns when fewer than a full row are used.
+                    if (row.size < columns) {
+                        Spacer(Modifier.weight((columns - row.size).toFloat()))
+                    }
                 }
-                // Keep icons aligned to the leftmost columns when fewer than a full row are used.
-                if (apps.size < columns) {
-                    Spacer(Modifier.weight((columns - apps.size).toFloat()))
+            }
+        }) { children, constraints ->
+            // The title and first row stay together. Reserve the actual padding (three rounded
+            // 10dp edges), and never squeeze or partially place the optional second row.
+            val parts = children.map { it.measure(constraints.copy(minHeight = 0, minWidth = 0)) }
+            val bothFit = parts.sumOf { it.height } + 3 * 10.dp.roundToPx() <= available
+            secondVisible = parts.size > 2 && bothFit
+            val shown = if (bothFit) parts else parts.take(2)
+            layout(constraints.maxWidth, shown.sumOf { it.height }) {
+                var y = 0
+                for (part in shown) {
+                    part.placeRelative(0, y)
+                    y += part.height
                 }
             }
         }

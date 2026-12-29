@@ -31,6 +31,7 @@
     <string name="search_contact_call">Soita</string>
     <string name="search_contact_message">Viesti</string>
     <string name="drawer_frequent_apps">Eniten käytetyt</string>
+    <string name="drawer_new_apps">Uudet sovellukset</string>
     <string name="search_clear">Tyhjennä haku</string>
     <string name="search_no_results">Ei hakutuloksia</string>
     <string name="drawer_tab_personal">Omat</string>

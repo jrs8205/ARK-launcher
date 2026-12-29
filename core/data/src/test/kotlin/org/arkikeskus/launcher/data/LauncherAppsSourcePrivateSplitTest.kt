@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -26,6 +27,25 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import javax.inject.Provider
 
+@org.robolectric.annotation.Implements(android.content.pm.LauncherActivityInfo::class)
+class HeldInstallTime {
+    @org.robolectric.annotation.Implementation
+    fun getFirstInstallTime(): Long {
+        if (reading.getAndIncrement() == 0) {
+            began.countDown()
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            return 1L
+        }
+        return 2L
+    }
+
+    companion object {
+        val reading = java.util.concurrent.atomic.AtomicInteger()
+        val began = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+    }
+}
+
 /**
  * The private space's apps are split off where the profiles are listed: the shared list never holds one, the label
  * cache never hears of one, and the private list exists only while the space is unlocked. A profile the launcher
@@ -40,6 +60,7 @@ class LauncherAppsSourcePrivateSplitTest {
     private val own = ProfileSnapshot(0, ProfileKind.Own, badged = false, paused = false)
     private fun second(kind: ProfileKind, paused: Boolean = false) = ProfileSnapshot(10, kind, badged = false, paused = paused)
 
+    private val reloads = kotlinx.coroutines.flow.MutableSharedFlow<Unit>()
     private val store = InMemoryAppLabelStore()
     private val emissions = MutableStateFlow<List<List<AppItem>>>(emptyList())
     private lateinit var source: LauncherAppsSource
@@ -59,7 +80,7 @@ class LauncherAppsSourcePrivateSplitTest {
             context, IconPackRepository(context), Provider<ImageLoader> { error("unused") }, AppLabelCache(store), profiles,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            source.appsFlow().collect { apps -> emissions.update { it + listOf(apps) } }
+            source.appsFlow(reloads).collect { apps -> emissions.update { it + listOf(apps) } }
         }
         // The scan runs on a real IO thread: wait in real time for its emission and for the write that ends it.
         withContext(Dispatchers.Default) {
@@ -84,6 +105,27 @@ class LauncherAppsSourcePrivateSplitTest {
         // The label cache, which is written to the disk, never heard of it.
         assertThat(cachedKeys().none { "com.secret.bank" in it }).isTrue()
         assertThat(cachedKeys()).containsExactly("com.mail/com.mail.Main/0")
+    }
+
+    @Test fun installDatesExcludeTheUnlockedPrivateSpace() = runTest {
+        scan(second(ProfileKind.Private))
+        val dates = withContext(Dispatchers.Default) { withTimeout(10_000) { source.installTimes.first { it != null } } }
+        assertThat(dates!!.keys).containsExactly("com.mail/0")
+    }
+
+    @Config(shadows = [HeldInstallTime::class])
+    @Test fun anOvertakenInstallTimeCannotReachTheCard() = runTest {
+        scan(second(ProfileKind.Private))
+        val first = backgroundScope.async(Dispatchers.Default) { source.installTimes.first { it != null } }
+        try {
+            assertThat(HeldInstallTime.began.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+            reloads.emit(Unit)
+            withContext(Dispatchers.Default) { withTimeout(10_000) { emissions.first { it.size > 1 } } }
+        } finally {
+            HeldInstallTime.release.countDown()
+        }
+        val answer = withContext(Dispatchers.Default) { withTimeout(10_000) { first.await() } }
+        assertThat(answer).containsEntry("com.mail/0", 2L)
     }
 
     @Test fun aLockedPrivateSpaceHasNoList() = runTest {

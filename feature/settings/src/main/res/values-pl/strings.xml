@@ -204,7 +204,15 @@
     <string name="settings_hide_navigation_bar_desc">Ekran główny i szuflada aplikacji. Przesuń w górę od dolnej krawędzi, aby pokazać go na chwilę.</string>
     <string name="settings_status_bar">Pasek stanu (zegar, bateria, sygnał)</string>
     <string name="settings_status_bar_scrim">Przyciemnienie tła paska stanu</string>
-    <string name="settings_frequent_apps">Najczęściej używane aplikacje</string>
+    <string name="settings_drawer_keyboard">Otwórz klawiaturę wraz z szufladą aplikacji</string>
+    <string name="settings_drawer_keyboard_desc">Możesz pisać w polu wyszukiwania od razu po otwarciu szuflady aplikacji.</string>
+    <string name="settings_apps_card">Karta aplikacji</string>
+    <string name="settings_card_off">Wyłączony</string>
+    <string name="settings_card_most">Najczęściej używane</string>
+    <string name="settings_card_new">Ostatnio zainstalowane</string>
+    <string name="settings_apps_rows">Wiersze na karcie aplikacji</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Licz aplikacje otwierane poza launcherem</string>
     <string name="settings_count_system_usage_desc">Aplikacje otwierane z powiadomienia, widżetu lub innej aplikacji też liczą się do najczęściej używanych. Wymaga dostępu do danych o użyciu, przyznawanego w ustawieniach Androida.</string>
     <string name="settings_count_system_usage_needs_access">Dostęp do danych o użyciu nie został jeszcze przyznany, więc nic spoza launchera nie jest liczone. Przyznaj go w Uprawnieniach.</string>

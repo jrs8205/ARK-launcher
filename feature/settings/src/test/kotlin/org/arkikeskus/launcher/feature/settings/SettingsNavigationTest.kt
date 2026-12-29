@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -310,4 +311,31 @@ class SettingsNavigationTest {
         assertThat(SettingsCategory.fromKey(null)).isNull()
         assertThat(SettingsCategory.fromKey("dock")).isEqualTo(SettingsCategory.DOCK)
     }
+
+    @Test fun drawerChoicesAreSearchable() {
+        for ((text, id) in listOf("keyboard" to "A26", "Newly installed" to "A7", "Rows in the apps card" to "A27")) {
+            assertThat(searchSettings(text, searchableSettings(res)).map { it.setting.id }).contains(id)
+        }
+    }
+
+    @Test fun drawerChoicesFollowTheirParents() {
+        val settings = androidx.compose.runtime.mutableStateOf(LauncherSettings(showDrawerSearch = false))
+        compose.setContent {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                DrawerRows(settings.value, SettingsLists(), recorded.actions, BlurAvailability.AVAILABLE) {}
+            }
+        }
+        val keyboard = compose.onNode(isToggleable() and hasAnyAncestor(hasTestTag(settingTag("A26"))), useUnmergedTree = true)
+        keyboard.assertIsNotEnabled()
+        compose.onNodeWithText("Rows in the apps card").assertIsNotEnabled()
+        compose.onNodeWithText("Apps card").performScrollTo().performClick()
+        compose.onNodeWithText("Newly installed").performClick()
+        assertThat(recorded.calls.last().first).isEqualTo("setAppsCard")
+        compose.runOnIdle { settings.value = LauncherSettings(showDrawerSearch = true, showFrequentApps = true) }
+        keyboard.assertIsEnabled()
+        compose.onNodeWithText("Rows in the apps card").assertIsEnabled().performScrollTo().performClick()
+        compose.onNodeWithText("2").performClick()
+        assertThat(recorded.calls.last().first).isEqualTo("setTwoAppRows")
+    }
+
 }

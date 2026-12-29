@@ -31,6 +31,7 @@
     <string name="search_contact_call">Позвонить</string>
     <string name="search_contact_message">Написать</string>
     <string name="drawer_frequent_apps">Часто используемые</string>
+    <string name="drawer_new_apps">Новые приложения</string>
     <string name="search_clear">Очистить запрос</string>
     <string name="search_no_results">Ничего не найдено</string>
     <string name="drawer_tab_personal">Личные</string>

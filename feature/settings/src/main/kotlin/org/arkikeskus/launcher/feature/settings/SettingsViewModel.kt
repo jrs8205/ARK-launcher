@@ -191,7 +191,9 @@ internal class SettingsViewModel @Inject constructor(
     override fun setDrawerColumns(value: Int) = update { repository.setDrawerColumns(value) }
     override fun setShowDrawerSearch(value: Boolean) = update { repository.setShowDrawerSearch(value) }
     override fun setHidePrivateSpaceWhenLocked(value: Boolean) = update { repository.setHidePrivateSpaceWhenLocked(value) }
-    override fun setShowFrequentApps(value: Boolean) = update { repository.setShowFrequentApps(value) }
+    override fun setDrawerKeyboard(value: Boolean) = update { repository.setDrawerKeyboard(value) }
+    override fun setAppsCard(enabled: Boolean, newest: Boolean) = update { repository.setAppsCard(enabled, newest) }
+    override fun setTwoAppRows(value: Boolean) = update { repository.setTwoAppRows(value) }
     override fun setDrawerOpensAtTop(value: Boolean) = update { repository.setDrawerOpensAtTop(value) }
     override fun setDrawerSearchAtBottom(value: Boolean) = update { repository.setDrawerSearchAtBottom(value) }
     override fun setCountSystemUsage(value: Boolean) = update { repository.setCountSystemUsage(value) }

@@ -134,6 +134,8 @@ fun LauncherShell(
         else dragOutAlpha.snapTo(1f)
     }
 
+    // A drag can reach 100% before release. Only an animation that finishes open can request input.
+    var settledOpen by remember { mutableStateOf(false) }
     // The single in-flight drawer-progress coroutine (a drag snapTo or a settle animateTo). Each new
     // drag/settle cancels the previous one, so a fast finger flick can't pile up competing snapTo/
     // animateTo jobs that make the drawer lag behind the finger.
@@ -153,11 +155,16 @@ fun LauncherShell(
         openingDecided(target)
         isDraggingDrawer = false
         dragJob?.cancel()
-        dragJob = scope.launch { progress.animateTo(target, settleSpring) }
+        settledOpen = false
+        dragJob = scope.launch {
+            progress.animateTo(target, settleSpring)
+            settledOpen = target == 1f
+        }
     }
 
     fun dragDrawer(dyPx: Float) {
         if (!isDraggingDrawer) {
+            settledOpen = false
             isDraggingDrawer = true
             dragProgress = progress.value
             openingFeedback.beginDrag(dragProgress)
@@ -188,6 +195,7 @@ fun LauncherShell(
             // downward px velocity = negative progress velocity). Starting the spring from rest made a
             // fling-to-close visibly hesitate before accelerating — the "drawer lags coming down" feel.
             progress.animateTo(target, settleSpring, initialVelocity = -velocityPxPerSec / shellHeightPx)
+            settledOpen = target == 1f
         }
     }
 
@@ -307,6 +315,7 @@ fun LauncherShell(
                 // scroll-to-top reset must NOT fire then — it could dispose the dragged item's node and kill
                 // the in-flight gesture. It runs when the drag completes (this flips false), drawer hidden.
                 drawerOpen = drawerOpen || draggingFromDrawer,
+                settledOpen = settledOpen,
                 // What a see-through drawer lets through once open: the wallpaper's hint under the shell's dim
                 // (the same model the system bars use, SystemBarContrast.kt), for the drawer's own text colour.
                 behindLuminance = dimmedUnderDrawer(if (wallpaperDarkText.value) 1f else 0f, drawerScrimAlpha(1f)),
@@ -316,7 +325,9 @@ fun LauncherShell(
                 onDragOutStart = {
                     openingFeedback.decide(open = false, enabled = false)
                     isDraggingDrawer = false
-                    scope.launch { progress.snapTo(0f) }
+                    settledOpen = false
+                    dragJob?.cancel()
+                    dragJob = scope.launch { progress.snapTo(0f) }
                 },
                 modifier = Modifier
                     .fillMaxSize()

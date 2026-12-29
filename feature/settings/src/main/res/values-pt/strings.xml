@@ -201,7 +201,15 @@
     <string name="settings_hide_navigation_bar_desc">Tela inicial e gaveta de apps. Deslize para cima a partir da borda inferior para mostrá-la por um instante.</string>
     <string name="settings_status_bar">Barra de status (relógio, bateria, sinal)</string>
     <string name="settings_status_bar_scrim">Escurecimento da barra de status</string>
-    <string name="settings_frequent_apps">Apps mais usados</string>
+    <string name="settings_drawer_keyboard">Abrir o teclado com a gaveta de apps</string>
+    <string name="settings_drawer_keyboard_desc">Você pode digitar no campo de pesquisa assim que a gaveta de apps abrir.</string>
+    <string name="settings_apps_card">Cartão de apps</string>
+    <string name="settings_card_off">Desativado</string>
+    <string name="settings_card_most">Mais usados</string>
+    <string name="settings_card_new">Instalados recentemente</string>
+    <string name="settings_apps_rows">Linhas no cartão de apps</string>
+    <string name="settings_rows_one">1</string>
+    <string name="settings_rows_two">2</string>
     <string name="settings_count_system_usage">Contar apps abertos em outros lugares</string>
     <string name="settings_count_system_usage_desc">Apps abertos por uma notificação, um widget ou outro app também contam para os mais usados. Requer o acesso ao uso, concedido nas configurações do Android.</string>
     <string name="settings_count_system_usage_needs_access">O acesso ao uso ainda não foi concedido, então nada de outros lugares é contado. Conceda em Permissões.</string>
