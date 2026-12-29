@@ -22,6 +22,9 @@ import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -113,9 +116,15 @@ class NotificationDotListenerService : NotificationListenerService() {
     private var heldLoaded = false
     private var settingsReady = false
 
+    // Enter the FIFO queue at the snapshot, and hold the turn through a profile read retry.
+    // The settings store releases its own write lock while waiting for the profile.
+    private val heldWrites = Mutex()
+
     private fun persistHeld() {
         val snapshot = HashMap(heldUntil)
-        scope.launch { runCatching { settingsRepository.setHeldNotifications(snapshot) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            heldWrites.withLock { runCatching { settingsRepository.setHeldNotifications(snapshot) } }
+        }
     }
 
     private val userManager by lazy { getSystemService(UserManager::class.java) }

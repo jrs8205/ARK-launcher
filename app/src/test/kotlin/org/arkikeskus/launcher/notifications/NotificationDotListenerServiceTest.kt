@@ -23,6 +23,19 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import coil3.ImageLoader
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.test.runCurrent
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import org.arkikeskus.launcher.data.profile.HomeProfileFiles
+import org.arkikeskus.launcher.data.profile.HomeProfileKeys
+import org.arkikeskus.launcher.data.profile.ProfiledPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -73,17 +86,30 @@ class NotificationDotListenerServiceTest {
     private val me = Person.Builder().setName("Me").setKey("self").build()
     private val anna = Person.Builder().setName("Anna").setKey("anna").build()
 
+    private val store = MemoryStore()
+
+    private class MemoryStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
+        override val data = MutableStateFlow(initial)
+        @Volatile var waitForWrite: CompletableDeferred<Unit>? = null
+        var attempted = 0
+        val written = MutableStateFlow(0)
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+            attempted++
+            waitForWrite?.also { waitForWrite = null }?.await()
+            return transform(data.value).also {
+                data.value = it
+                written.value++
+            }
+        }
+    }
+
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         // The parser and callback are exercised without binding a real notification listener.
         service = NotificationDotListenerService()
         ReflectionHelpers.callInstanceMethod<Unit>(service, "attachBaseContext", from(Context::class.java, context))
         service.badgeRepository = NotificationBadgeRepository()
-        service.settingsRepository = SettingsRepository(object : DataStore<Preferences> {
-            override val data = MutableStateFlow(emptyPreferences())
-            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
-                transform(data.value).also { data.value = it }
-        })
+        service.settingsRepository = SettingsRepository(store)
         service.privateSpace = privateSpace(own)
     }
 
@@ -117,6 +143,60 @@ class NotificationDotListenerServiceTest {
         })
         val source = LauncherAppsSource(context, IconPackRepository(context), Provider<ImageLoader> { error("unused") }, labels, system)
         return PrivateSpaceRepository(system, WorkProfileRepository(system, repositoryScope), source, service.settingsRepository, repositoryScope)
+    }
+
+    @Config(sdk = [35])
+    @Test fun aDelayedSaveCannotPutARemovedKeyBack() = runTest {
+        enableBatch()
+        val before = store.attempted
+        val resume = CompletableDeferred<Unit>()
+        store.waitForWrite = resume
+        val keys = ReflectionHelpers.getField<MutableMap<String, Long>>(service, "heldUntil")
+        keys["first"] = 123L
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "persistHeld")
+        runCurrent()
+        assertThat(store.attempted).isEqualTo(before + 1)
+        keys.clear()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "persistHeld")
+        runCurrent()
+        resume.complete(Unit)
+        withTimeout(5_000) { store.written.first { it >= before + 2 } }
+        assertThat(service.settingsRepository.heldNotifications.first()).isEmpty()
+    }
+
+    @Config(sdk = [35])
+    @Test fun aSaveRetryAfterAProfileReadFailureCannotPutARemovedKeyBack() = runTest {
+        val main = MemoryStore(mutablePreferencesOf(
+            longPreferencesKey(HomeProfileKeys.ACTIVE) to 2L,
+            stringPreferencesKey(HomeProfileKeys.LIST) to "1\t\n2\tWork",
+        ))
+        var reads = 0
+        val own = object : DataStore<Preferences> {
+            override val data = flow {
+                if (++reads == 1) throw java.io.IOException("profile temporarily unreadable")
+                emit(emptyPreferences())
+            }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("shared only")
+        }
+        val view = ProfiledPreferences(main, object : HomeProfileFiles {
+            override fun store(profileId: Long) = own
+            override suspend fun ids() = listOf(2L)
+            override suspend fun delete(profileId: Long) = Unit
+        })
+        service.settingsRepository = SettingsRepository(view)
+        val hold = ReflectionHelpers.getField<Mutex>(view, "hold")
+        enableBatch()
+        hold.lock()
+        val message = chat(true)
+        post(message)
+        runCurrent()
+        assertThat(reads).isEqualTo(1)
+        service.onNotificationRemoved(message, null, 0)
+        runCurrent()
+        hold.unlock()
+        runCurrent()
+        assertThat(main.written.value).isAtLeast(2)
+        assertThat(service.settingsRepository.heldNotifications.first()).isEmpty()
     }
 
     private fun enableBatch() {
@@ -251,6 +331,15 @@ class NotificationDotListenerServiceTest {
         )
     }
 
+    private suspend fun awaitStored(vararg keys: String) = withContext(Dispatchers.Default) {
+        withTimeout(10_000) {
+            // An empty store before the first save is not evidence that a private key stayed out.
+            ReflectionHelpers.getField<Mutex>(service, "heldWrites").withLock { }
+            val stored = service.settingsRepository.heldNotifications.first { it.keys == keys.toSet() }
+            assertThat(stored.keys).containsExactlyElementsIn(keys.toList())
+        }
+    }
+
     private fun held(): Map<String, Long> = ReflectionHelpers.getField(service, "heldUntil")
 
     @Config(sdk = [35])
@@ -288,13 +377,13 @@ class NotificationDotListenerServiceTest {
         post(chatOf(privateUser))
 
         assertThat(held()).isEmpty()
-        assertThat(service.settingsRepository.heldNotifications.first()).isEmpty()
+        awaitStored()
 
         // The same message of the personal app waits and is stored, as before.
         val personal = chat(true)
         post(personal)
         assertThat(held().keys).containsExactly(personal.key)
-        assertThat(service.settingsRepository.heldNotifications.first().keys).containsExactly(personal.key)
+        awaitStored(personal.key)
     }
 
     @Config(sdk = [35])
@@ -311,7 +400,7 @@ class NotificationDotListenerServiceTest {
         ReflectionHelpers.callInstanceMethod<Unit>(service, "refresh")
 
         assertThat(held()).isEmpty()
-        assertThat(service.settingsRepository.heldNotifications.first()).isEmpty()
+        awaitStored()
         assertThat(service.badgeRepository.people.value).isEmpty()
     }
 
@@ -375,6 +464,8 @@ class NotificationDotListenerServiceTest {
         val fromWork = chatOf(UserHandle.getUserHandleForUid(10 * 100_000))
 
         // Posted while the profile is unplaced: left alone, so the batch decision of a post is not made either.
+        val release = CompletableDeferred<Unit>()
+        store.waitForWrite = release
         post(fromWork)
         assertThat(held()).isEmpty()
 
@@ -388,7 +479,8 @@ class NotificationDotListenerServiceTest {
         assertThat(held().keys).containsExactly(fromWork.key)
         assertThat(service.badgeRepository.badges.value).isEmpty()
         assertThat(service.badgeRepository.icons.value).isEmpty()
-        assertThat(service.settingsRepository.heldNotifications.first().keys).containsExactly(fromWork.key)
+        release.complete(Unit)
+        awaitStored(fromWork.key)
     }
 
     @Config(sdk = [35])
@@ -617,7 +709,7 @@ class NotificationDotListenerServiceTest {
         service.onNotificationRemoved(private, null, 0)
 
         assertThat(held()).isEmpty()
-        assertThat(service.settingsRepository.heldNotifications.first()).isEmpty()
+        awaitStored()
     }
 
     @Config(sdk = [35])
