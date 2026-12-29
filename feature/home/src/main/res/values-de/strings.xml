@@ -94,6 +94,7 @@
     <string name="folder_edit">Ordner bearbeiten</string>
     <string name="folder_done">Fertig</string>
     <string name="folder_add_apps">Apps hinzufügen</string>
+    <string name="folder_hide_placed">Bereits platzierte Apps ausblenden</string>
     <string name="folder_add">Hinzufügen</string>
     <string name="folder_search_apps">Apps durchsuchen</string>
     <string name="folder_no_results">Keine Ergebnisse gefunden</string>

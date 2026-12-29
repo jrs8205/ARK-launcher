@@ -53,6 +53,29 @@ class HomeViewModelFolderListTest {
         }
     }
 
+    @Test fun placedKeysIncludeHiddenDockAndFolderAppsOfThisProfileOnly() {
+        installAll()
+        val wiring = ProductionWiring(context, TestScope(), inMemorySettings = true)
+        var model: HomeViewModel? = null
+        try {
+            whileTheMainLooperTurns {
+                wiring.settingsRepository.setDockEnabled(false)
+                wiring.folderOf(zeta, mango)
+                val row = HomeItemEntity(packageName = apple.packageName, className = apple.className, page = 0, cellX = 1, cellY = 0)
+                wiring.dao.insert(row)
+                wiring.dao.insert(row.copy(containerId = HomeItemEntity.DOCK, packageName = berry.packageName, className = berry.className))
+                wiring.homeLayoutRepository.inProfile(2) { wiring.dao.insert(row.copy(className = "Other")) }
+                val vm = wiring.homeViewModel()
+                model = vm
+                val home = vm.uiState.first { it.loaded }
+                assertThat(home.placedKeys).containsExactly(apple.key, berry.key, zeta.key, mango.key)
+            }
+        } finally {
+            model?.let(wiring::clear)
+            wiring.close()
+        }
+    }
+
     @Test fun thePickedAppsJoinTheFolder() = runTest {
         installAll()
         val wiring = ProductionWiring(context, this)

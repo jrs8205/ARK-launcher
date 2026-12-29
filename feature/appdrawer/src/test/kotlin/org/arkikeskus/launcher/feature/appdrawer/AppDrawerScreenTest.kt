@@ -1485,6 +1485,7 @@ class AppDrawerScreenTest {
 
         compose.onNode(hasTestTag(ADD_APPS_SEARCH_TAG)).performTextInput("zq")
         settle()
+        compose.onNodeWithText("Hide apps already placed").assertDoesNotExist()
         assertThat(compose.onAllNodesWithTag(ADD_APPS_ROW_TAG).fetchSemanticsNodes()).isEmpty()
 
         compose.onNode(hasTestTag(ADD_APPS_SEARCH_TAG)).performTextClearance()
@@ -1493,6 +1494,7 @@ class AppDrawerScreenTest {
         compose.onAllNodesWithTag(ADD_APPS_ROW_TAG)[0].performClick()
         compose.onNode(hasTestTag(ADD_APPS_SEARCH_TAG)).performTextInput("zq")
         settle()
+        compose.onNodeWithText("Hide apps already placed").assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.folder_add)).performClick()
 
         awaitState("the app joined the folder") { it.folders.single().apps.map { a -> a.packageName } == listOf(mailApp) }

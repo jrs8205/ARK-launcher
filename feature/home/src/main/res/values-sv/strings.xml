@@ -94,6 +94,7 @@
     <string name="folder_edit">Redigera mapp</string>
     <string name="folder_done">Klar</string>
     <string name="folder_add_apps">Lägg till appar</string>
+    <string name="folder_hide_placed">Dölj redan placerade appar</string>
     <string name="folder_add">Lägg till</string>
     <string name="folder_search_apps">Sök efter appar</string>
     <string name="folder_no_results">Inga resultat hittades</string>

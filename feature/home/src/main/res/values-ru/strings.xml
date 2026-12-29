@@ -94,6 +94,7 @@
     <string name="folder_edit">Изменить папку</string>
     <string name="folder_done">Готово</string>
     <string name="folder_add_apps">Добавить приложения</string>
+    <string name="folder_hide_placed">Скрыть уже размещённые приложения</string>
     <string name="folder_add">Добавить</string>
     <string name="folder_search_apps">Поиск приложений</string>
     <string name="folder_no_results">Ничего не найдено</string>

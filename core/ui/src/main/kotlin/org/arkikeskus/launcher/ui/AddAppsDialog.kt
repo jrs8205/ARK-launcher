@@ -1,5 +1,8 @@
 package org.arkikeskus.launcher.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,12 +50,17 @@ fun AddAppsDialog(
     cancelLabel: String,
     onConfirm: (List<AppItem>) -> Unit,
     onDismiss: () -> Unit,
+    placedKeys: Set<String> = emptySet(),
+    hidePlacedLabel: String? = null,
 ) {
     val selected = remember { mutableStateListOf<String>() }
     var query by remember { mutableStateOf("") }
-    val shown = remember(apps, query) {
+    var hidePlaced by remember { mutableStateOf(false) }
+    val shown = remember(apps, query, hidePlaced, placedKeys) {
         val needle = query.trim()
-        if (needle.isEmpty()) apps else apps.filter { it.label.contains(needle, ignoreCase = true) }
+        if (needle.isEmpty() && !hidePlaced) apps else apps.filter {
+            (!hidePlaced || it.key !in placedKeys) && it.label.contains(needle, ignoreCase = true)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -68,6 +76,16 @@ fun AddAppsDialog(
                         .fillMaxWidth()
                         .testTag(ADD_APPS_SEARCH_TAG),
                 )
+                if (hidePlacedLabel != null) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(hidePlaced, role = Role.Switch) { hidePlaced = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(hidePlacedLabel, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Switch(checked = hidePlaced, onCheckedChange = null)
+                    }
+                }
                 if (shown.isEmpty()) {
                     Text(
                         text = noResults,

@@ -94,6 +94,7 @@
     <string name="folder_edit">Editar pasta</string>
     <string name="folder_done">Concluído</string>
     <string name="folder_add_apps">Adicionar apps</string>
+    <string name="folder_hide_placed">Ocultar apps já posicionados</string>
     <string name="folder_add">Adicionar</string>
     <string name="folder_search_apps">Pesquisar apps</string>
     <string name="folder_no_results">Nenhum resultado encontrado</string>

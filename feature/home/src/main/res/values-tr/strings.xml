@@ -94,6 +94,7 @@
     <string name="folder_edit">Klasörü düzenle</string>
     <string name="folder_done">Bitti</string>
     <string name="folder_add_apps">Uygulama ekle</string>
+    <string name="folder_hide_placed">Yerleştirilmiş uygulamaları gizle</string>
     <string name="folder_add">Ekle</string>
     <string name="folder_search_apps">Uygulamalarda ara</string>
     <string name="folder_no_results">Sonuç bulunamadı</string>

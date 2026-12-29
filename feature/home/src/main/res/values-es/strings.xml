@@ -94,6 +94,7 @@
     <string name="folder_edit">Editar carpeta</string>
     <string name="folder_done">Hecho</string>
     <string name="folder_add_apps">Agregar aplicaciones</string>
+    <string name="folder_hide_placed">Ocultar aplicaciones ya colocadas</string>
     <string name="folder_add">Agregar</string>
     <string name="folder_search_apps">Buscar aplicaciones</string>
     <string name="folder_no_results">No se encontraron resultados</string>

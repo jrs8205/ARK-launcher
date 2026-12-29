@@ -73,6 +73,7 @@ class FolderCardListTest {
                         onDragOutEnd = {},
                         onDismiss = {},
                         candidates = listOf(calendar, camera, notes),
+                        placedKeys = setOf(calendar.key),
                         onAddApps = { added += it },
                         onSortByName = { sorts++ },
                     )
@@ -174,4 +175,22 @@ class FolderCardListTest {
 
         assertThat(added).containsExactly(listOf(notes, camera))
     }
+
+    @Test fun hidingPlacedAppsCombinesWithSearchAndKeepsPicksUntilTheListCloses() {
+        show()
+        openEditor()
+        compose.onNodeWithText("Add apps").performClick()
+        compose.onNodeWithText("Calendar").performClick()
+        compose.onNodeWithText("Hide apps already placed").performClick()
+        compose.onNodeWithTag(ADD_APPS_SEARCH_TAG).performTextInput("ca")
+        compose.onAllNodesWithTag(ADD_APPS_ROW_TAG).assertCountEquals(1)
+        compose.onNodeWithText("Camera").performClick()
+        compose.onNodeWithTag(ADD_APPS_SEARCH_TAG).performTextInput("l")
+        compose.onNodeWithText("No results found").assertExists()
+        compose.onNodeWithText("Add").performClick()
+        assertThat(added).containsExactly(listOf(calendar, camera))
+        compose.onNodeWithText("Add apps").performClick()
+        compose.onAllNodesWithTag(ADD_APPS_ROW_TAG).assertCountEquals(3)
+    }
+
 }

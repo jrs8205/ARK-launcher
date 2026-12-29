@@ -280,6 +280,7 @@ data class HomeUiState(
     /** Every app that can be put on the home screen (none of the private space's): what a folder's
      *  "Add apps" list picks from. */
     val apps: List<AppItem> = emptyList(),
+    val placedKeys: Set<String> = emptySet(),
     /** False for the placeholder shown before settings and the layout have been read. */
     val loaded: Boolean = false,
     /** The home profile everything above is of: the settings, the rows and the folders' icons alike. */
@@ -734,6 +735,7 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             settings = settings,
             apps = apps,
+            placedKeys = homeItems.mapNotNullTo(HashSet()) { if (it.isApp) it.key else null },
             dockEntries = dockEntries,
             entries = entries,
             pageCount = pageCount,

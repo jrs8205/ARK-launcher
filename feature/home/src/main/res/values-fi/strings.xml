@@ -94,6 +94,7 @@
     <string name="folder_edit">Muokkaa kansiota</string>
     <string name="folder_done">Valmis</string>
     <string name="folder_add_apps">Lisää sovelluksia</string>
+    <string name="folder_hide_placed">Piilota jo sijoitetut sovellukset</string>
     <string name="folder_add">Lisää</string>
     <string name="folder_search_apps">Hae sovelluksia</string>
     <string name="folder_no_results">Ei hakutuloksia</string>

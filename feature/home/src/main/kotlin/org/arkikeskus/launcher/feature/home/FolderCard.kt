@@ -209,6 +209,7 @@ internal fun FolderCard(
     style: FolderStyle = FolderStyle(),
     /** The apps the editor's "Add apps" list offers: the ones this folder does not hold (discussion #16). */
     candidates: List<AppItem> = emptyList(),
+    placedKeys: Set<String> = emptySet(),
     /** The list confirmed: the ticked apps, in the order they were ticked. */
     onAddApps: (List<AppItem>) -> Unit = {},
     /** The editor's "Sort A-Z": the folder's apps in the order of their names. */
@@ -690,6 +691,8 @@ internal fun FolderCard(
     if (showAddApps) {
         AddAppsDialog(
             apps = candidates,
+            placedKeys = placedKeys,
+            hidePlacedLabel = stringResource(R.string.folder_hide_placed),
             title = stringResource(R.string.folder_add_apps),
             searchHint = stringResource(R.string.folder_search_apps),
             noResults = stringResource(R.string.folder_no_results),
