@@ -41,6 +41,7 @@ fun ExpressiveSectionTitle(text: String, color: Color = LocalExpressivePalette.c
 @Composable
 fun ExpressiveCard(
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val p = LocalExpressivePalette.current
@@ -51,7 +52,7 @@ fun ExpressiveCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = expressiveCardGap())
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
@@ -68,12 +69,15 @@ fun ExpressiveActionRow(
     label: String,
     description: String,
     @DrawableRes trailingIcon: Int = LauncherIcons.ChevronRight,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val p = LocalExpressivePalette.current
-    ExpressiveCard(onClick = onClick) {
+    ExpressiveCard(onClick = onClick, enabled = enabled) {
+        leading?.invoke()
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(label, color = if (enabled) p.accent else p.dim, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text(description, color = p.dim, fontSize = 12.5.sp)
         }
         Icon(

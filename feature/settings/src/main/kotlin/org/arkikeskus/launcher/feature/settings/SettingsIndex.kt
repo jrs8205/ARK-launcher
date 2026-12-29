@@ -309,6 +309,7 @@ internal object SettingsIndex {
             row("FB1", c, R.string.settings_feedback_discussions, R.string.settings_feedback_discussions_desc)
             row("FB2", c, R.string.settings_feedback_telegram, R.string.settings_feedback_telegram_desc)
             row("FB3", c, R.string.settings_feedback_reddit, R.string.settings_feedback_reddit_desc)
+            row("FB4", c, R.string.settings_feedback_instagram, R.string.settings_feedback_instagram_desc)
         }
         row(
             "E1", null, R.string.settings_support_title, R.string.settings_support_text,

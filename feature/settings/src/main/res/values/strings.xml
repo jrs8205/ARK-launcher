@@ -223,6 +223,8 @@
     <string name="settings_feedback_telegram_desc">Release news — t.me/ARKLauncherUpdates</string>
     <string name="settings_feedback_reddit">Reddit community</string>
     <string name="settings_feedback_reddit_desc">Posts and discussion — r/ArkLauncher</string>
+    <string name="settings_feedback_instagram">Follow me on Instagram</string>
+    <string name="settings_feedback_instagram_desc">News of new versions of my apps — @jrs8205_developer</string>
     <string name="settings_support_title">Support ARK-Launcher</string>
     <string name="settings_support_text">ARK-Launcher is free and open source, and stays that way. If it makes your phone nicer, you can buy me a coffee or sponsor the work.</string>
     <string name="settings_support_github">Sponsor on GitHub</string>

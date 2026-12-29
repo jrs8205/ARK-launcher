@@ -292,7 +292,7 @@ class ProfilesSectionTest {
         "P1" to emptyList(), "P1a" to emptyList(), "P2" to emptyList(), "P3" to emptyList(), "P4" to emptyList(),
         "P5" to emptyList(), "P6" to emptyList(), "P7" to emptyList(),
         "B1" to emptyList(),
-        "U1" to emptyList(), "FB1" to emptyList(), "FB2" to emptyList(), "FB3" to emptyList(),
+        "U1" to emptyList(), "FB1" to emptyList(), "FB2" to emptyList(), "FB3" to emptyList(), "FB4" to emptyList(),
         "E1" to emptyList(),
     )
 

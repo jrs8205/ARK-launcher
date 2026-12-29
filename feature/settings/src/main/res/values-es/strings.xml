@@ -226,6 +226,8 @@
     <string name="settings_feedback_telegram_desc">Novedades de versiones — t.me/ARKLauncherUpdates</string>
     <string name="settings_feedback_reddit">Comunidad de Reddit</string>
     <string name="settings_feedback_reddit_desc">Publicaciones y debate — r/ArkLauncher</string>
+    <string name="settings_feedback_instagram">Sígueme en Instagram</string>
+    <string name="settings_feedback_instagram_desc">Noticias sobre nuevas versiones de mis aplicaciones — @jrs8205_developer</string>
     <string name="settings_support_title">Apoya a ARK-Launcher</string>
     <string name="settings_support_text">ARK-Launcher es gratuito y de código abierto, y seguirá siéndolo. Si hace que tu teléfono sea más agradable, puedes invitarme a un café o patrocinar el trabajo.</string>
     <string name="settings_support_github">Patrocinar en GitHub</string>

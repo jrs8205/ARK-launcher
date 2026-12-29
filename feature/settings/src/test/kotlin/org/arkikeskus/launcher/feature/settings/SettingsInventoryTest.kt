@@ -201,7 +201,7 @@ class SettingsInventoryTest {
             "P5" to "settings_permission_location", "P6" to "settings_permission_notifications", "P7" to "settings_permission_usage",
             "B1" to "settings_backup",
             "U1" to "settings_updates_check", "FB1" to "settings_feedback_discussions",
-            "FB2" to "settings_feedback_telegram", "FB3" to "settings_feedback_reddit",
+            "FB2" to "settings_feedback_telegram", "FB3" to "settings_feedback_reddit", "FB4" to "settings_feedback_instagram",
             "E1" to "settings_support_title",
         )
         assertThat(SettingsIndex.entries.map { it.id to res.getResourceEntryName(it.title) })
