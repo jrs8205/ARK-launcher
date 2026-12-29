@@ -109,6 +109,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import org.arkikeskus.launcher.ui.component.AppLabel
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -1294,15 +1295,9 @@ private fun DrawerFolderTile(
             NotificationBadge(count = badgeCount, showCount = badgeShowCount, scale = badgeScale)
         }
         if (showLabel) {
-            Spacer(Modifier.height(4.dp))
-            Text(
+            AppLabel(
                 text = folder.name,
                 color = drawerLabelColor(LocalDrawerLabelColor.current, MaterialTheme.colorScheme.onSurface),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                maxLines = LocalAppLabelLines.current,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
         }
     }

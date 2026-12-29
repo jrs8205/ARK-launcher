@@ -1,6 +1,8 @@
 package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.os.Looper
@@ -130,8 +132,34 @@ class AppDrawerScreenTest {
         compose.onNodeWithText(mailApp).assertIsNotDisplayed()
     }
 
+    @Test fun largeFolderAndAppLabelsOneLine() = largeLabels(1)
+    @Test fun largeFolderAndAppLabelsTwoLines() = largeLabels(2)
+
+    private fun largeLabels(lines: Int) {
+        whileTheMainLooperTurns {
+            wiring.settingsRepository.setAppLabelTextScale(1.6f)
+            wiring.settingsRepository.setTwoLineDrawerLabels(lines == 2)
+            wiring.settingsRepository.createDrawerFolder("Tools")
+        }
+        show(fontScale = 1.7f)
+        awaitText("Tools")
+        fun layout(name: String): TextLayoutResult {
+            val node = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+            return results.single().also {
+                assertThat(node.boundsInRoot.height).isAtLeast(it.size.height - 1f)
+                assertThat(it.layoutInput.maxLines).isEqualTo(lines)
+            }
+        }
+        val app = layout(mailApp).layoutInput.style
+        val folder = layout("Tools").layoutInput.style
+        assertThat(folder.fontSize).isEqualTo(app.fontSize)
+        assertThat(folder.lineHeight).isEqualTo(app.lineHeight)
+    }
+
     /** [height] constrains the drawer for split-screen and resize tests. */
-    private fun show(height: Dp? = null, homeFocusStops: Boolean = false) {
+    private fun show(height: Dp? = null, homeFocusStops: Boolean = false, fontScale: Float? = null) {
         windowHeight.value = height
         compose.setContent {
             Box(modifier = windowHeight.value?.let { Modifier.height(it) } ?: Modifier) {
@@ -143,6 +171,7 @@ class AppDrawerScreenTest {
             // thread, the answer comes back on that thread under the rule the tests had then and the screen is then worked on
             // from two threads at once (the home screen's menu test failed so once). Here it asks at once.
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalDensity provides (fontScale?.let { Density(LocalDensity.current.density, it) } ?: LocalDensity.current),
                 org.arkikeskus.launcher.ui.LocalBackgroundDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined,
             ) {
                 AppDrawerScreen(

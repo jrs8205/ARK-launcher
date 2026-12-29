@@ -156,6 +156,25 @@ class PrivateSpaceUiTest {
         compose.onNodeWithText("Lock").assertIsDisplayed()
     }
 
+    @Test fun installUsesTheDrawerLabelSizeAndLines() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                org.arkikeskus.launcher.ui.component.LocalAppLabelScale provides 1.6f,
+                org.arkikeskus.launcher.ui.component.LocalAppLabelLines provides 2,
+            ) {
+                LazyVerticalGrid(columns = GridCells.Fixed(3)) {
+                    privateInstallTile(iconSize = 56.dp, showLabel = true, onInstall = {})
+                }
+            }
+        }
+        val node = compose.onNodeWithText("Install", useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        val label = results.single().layoutInput
+        assertThat(label.style.fontSize.value).isWithin(0.01f).of(17.6f)
+        assertThat(label.maxLines).isEqualTo(2)
+    }
+
     @Test fun theInstallTileSitsInTheGridAndOpensTheStore() {
         var installs = 0
         compose.setContent {

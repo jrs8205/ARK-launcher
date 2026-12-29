@@ -47,11 +47,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import org.arkikeskus.launcher.ui.component.AppLabel
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.arkikeskus.launcher.data.PrivateSettingsTarget
 import org.arkikeskus.launcher.ui.LauncherIcons
 import org.arkikeskus.launcher.ui.expressive.ExpressiveCard
@@ -227,14 +226,9 @@ private fun PrivateInstallTile(iconSize: Dp, showLabel: Boolean, onInstall: () -
             )
         }
         if (showLabel) {
-            Spacer(Modifier.height(6.dp))
-            Text(
+            AppLabel(
                 text = label,
                 color = drawerLabelColor(LocalDrawerLabelColor.current, MaterialTheme.colorScheme.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
         }
     }
