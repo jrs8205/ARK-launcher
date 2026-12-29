@@ -59,12 +59,14 @@ class SmartspaceTouchTargetTest {
         showWeather = true, weather = weather, weatherApp = weatherApp,
     )
 
+    private val at = 1_800_000_000_000L - 500
+
     private fun show(height: Int, fontScale: Float = 1f, shown: SmartspaceState = state) {
         compose.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 Box(Modifier.size(360.dp, height.dp)) {
-                    SmartspaceContent(shown, onRefresh = {}, onOpenWeatherApp = {}, modifier = Modifier.fillMaxSize())
+                    SmartspaceContent(shown, onRefresh = {}, onOpenWeatherApp = {}, modifier = Modifier.fillMaxSize(), clock = { at })
                 }
             }
         }
@@ -75,7 +77,7 @@ class SmartspaceTouchTargetTest {
     private fun SemanticsNode.heightDp() = with(density) { boundsInRoot.height.toDp() }
     private fun SemanticsNode.widthDp() = with(density) { boundsInRoot.width.toDp() }
     private fun tappables() = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-    private fun clockText() = android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis()))
+    private fun clockText() = android.text.format.DateFormat.getTimeFormat(context).format(Date(at))
     private val isClock = SemanticsMatcher("is the clock") { hasText(clockText()).matches(it) }
 
     @Test fun theSpaciousLayoutsTappableLinesAreAtLeast44dpTall() {

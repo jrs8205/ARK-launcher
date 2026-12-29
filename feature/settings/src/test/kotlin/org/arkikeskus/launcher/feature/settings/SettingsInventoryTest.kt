@@ -108,14 +108,17 @@ class SettingsInventoryTest {
     }
 
     @Test fun theDatePickerPairsEachNameWithTodaysExampleAndWritesTheChoice() {
+        val now = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, 11, 31, 23, 59, 59)
+        }.timeInMillis
         val actions = RecordedActions()
         compose.setContent {
             androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                ClockWidgetLookRows(LauncherSettings(), actions.actions)
+                ClockWidgetLookRows(LauncherSettings(), actions.actions) { now }
             }
         }
         compose.onNodeWithText("Date format").performScrollTo().performClick()
-        val now = System.currentTimeMillis()
         for ((choice, name) in listOf(ClockDateFormat.AUTOMATIC to "Automatic", ClockDateFormat.SHORT to "Short",
             ClockDateFormat.NUMBERS to "Numbers")) {
             val example = clockDateText(RuntimeEnvironment.getApplication(), now, choice)

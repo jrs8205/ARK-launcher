@@ -37,7 +37,7 @@ import org.arkikeskus.launcher.ui.expressive.expressiveCardShape
 
 /** The clock and weather widget's own look: its background and its text size. */
 @Composable
-internal fun ClockWidgetLookRows(s: LauncherSettings, actions: SettingsActions) {
+internal fun ClockWidgetLookRows(s: LauncherSettings, actions: SettingsActions, clock: () -> Long = System::currentTimeMillis) {
     val percentText = percentReadout()
     SettingRow("C1") {
         CardColorRow(
@@ -85,7 +85,7 @@ internal fun ClockWidgetLookRows(s: LauncherSettings, actions: SettingsActions) 
             description = stringResource(formats.first { it.first == s.clockDateFormat.id }.second)) { choosing = true }
     }
     if (choosing) {
-        val today = System.currentTimeMillis()
+        val today = clock()
         val context = LocalContext.current
         ChoicePicker(R.string.settings_clock_widget_date_format, formats, s.clockDateFormat.id,
             onPick = { actions.setClockDateFormat(ClockDateFormat.fromId(it)); choosing = false },

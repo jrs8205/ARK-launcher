@@ -203,6 +203,7 @@ internal data class SmartspaceState(
 fun SmartspaceWidget(
     modifier: Modifier = Modifier,
     viewModel: SmartspaceViewModel = hiltViewModel(),
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     val state = SmartspaceState(
         hasCalendarPermission = viewModel.hasCalendarPermission.collectAsStateWithLifecycle().value,
@@ -212,7 +213,7 @@ fun SmartspaceWidget(
         weather = viewModel.weather.collectAsStateWithLifecycle().value,
         weatherApp = viewModel.weatherApp.collectAsStateWithLifecycle().value,
     )
-    SmartspaceContent(state, onRefresh = viewModel::refresh, onOpenWeatherApp = viewModel::openWeatherApp, modifier = modifier)
+    SmartspaceContent(state, onRefresh = viewModel::refresh, onOpenWeatherApp = viewModel::openWeatherApp, modifier = modifier, clock = clock)
 }
 
 /**

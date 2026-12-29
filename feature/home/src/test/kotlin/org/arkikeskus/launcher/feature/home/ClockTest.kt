@@ -137,8 +137,8 @@ class ClockTest {
             wiring.appRepository,
         )
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Helsinki"))
-        val at = System.currentTimeMillis()
-        compose.setContent { SmartspaceWidget(viewModel = viewModel) }
+        val at = 1_800_000_000_000L - 500
+        compose.setContent { SmartspaceWidget(viewModel = viewModel, clock = { at }) }
         val helsinki = phoneSays(at)
         compose.onNodeWithText(helsinki).assertExists()
 
