@@ -2,6 +2,9 @@ package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
@@ -132,6 +135,12 @@ class AppDrawerScreenTest {
         compose.onNodeWithText(mailApp).assertIsNotDisplayed()
     }
 
+    private var hides = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() = Unit
+        override fun hide() { hides++ }
+    }
+
     @Test fun largeFolderAndAppLabelsOneLine() = largeLabels(1)
     @Test fun largeFolderAndAppLabelsTwoLines() = largeLabels(2)
 
@@ -158,8 +167,39 @@ class AppDrawerScreenTest {
         assertThat(folder.lineHeight).isEqualTo(app.lineHeight)
     }
 
+    @Test fun draggingFromTopSearchReleasesKeyboardOnlyOnMovement() = dragSearch(false)
+    @Test fun draggingFromBottomSearchReleasesKeyboardOnlyOnMovement() = dragSearch(true)
+
+    private fun dragSearch(bottom: Boolean) {
+        whileTheMainLooperTurns { wiring.settingsRepository.setDrawerSearchAtBottom(bottom) }
+        show(recordKeyboard = true)
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        field.performClick().performTextInput("mail")
+        awaitState("mail result") { it.query == "mail" && !it.searchPending }
+        settle()
+        field.assertIsFocused()
+        val before = hides
+        val tile = compose.onNodeWithText(mailApp)
+        tile.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(2000)
+        settle()
+        assertThat(hides).isEqualTo(before)
+        assertThat(dragOuts).isEqualTo(0)
+        tile.performTouchInput { repeat(10) { moveBy(Offset(0f, 12f), delayMillis = 16) } }
+        settle()
+        assertThat(dragOuts).isEqualTo(1)
+        assertThat(hides).isGreaterThan(before)
+        field.assertIsNotFocused()
+        field.requestFocus()
+        field.assertIsNotFocused()
+        assertThat(viewModel.uiState.value.query).isEqualTo("mail")
+        tile.assertExists().performTouchInput { up() }
+        drawerOpen.value = false
+        awaitState("drawer reset") { it.query.isEmpty() }
+    }
+
     /** [height] constrains the drawer for split-screen and resize tests. */
-    private fun show(height: Dp? = null, homeFocusStops: Boolean = false, fontScale: Float? = null) {
+    private fun show(height: Dp? = null, homeFocusStops: Boolean = false, fontScale: Float? = null, recordKeyboard: Boolean = false) {
         windowHeight.value = height
         compose.setContent {
             Box(modifier = windowHeight.value?.let { Modifier.height(it) } ?: Modifier) {
@@ -172,6 +212,7 @@ class AppDrawerScreenTest {
             // from two threads at once (the home screen's menu test failed so once). Here it asks at once.
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalDensity provides (fontScale?.let { Density(LocalDensity.current.density, it) } ?: LocalDensity.current),
+                LocalSoftwareKeyboardController provides (if (recordKeyboard) keyboard else LocalSoftwareKeyboardController.current),
                 org.arkikeskus.launcher.ui.LocalBackgroundDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined,
             ) {
                 AppDrawerScreen(

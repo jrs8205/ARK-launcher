@@ -240,6 +240,7 @@ fun AppDrawerScreen(
     // The drawer fills the window and shows its own picture's centre at the window's aspect: that part's lightness.
     val windowAspect = LocalWindowInfo.current.containerSize.let { if (it.height > 0) it.width.toFloat() / it.height else 0f }
     val focusManager = LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     // The drawer stays composed while closed (translated off-screen), so its grid scroll persists
     // across opens. When "open at top" is on, reset it to the top as the drawer closes (invisible),
     // so the next open shows the "most used" row / A–Z start instead of the last scroll position.
@@ -377,7 +378,11 @@ fun AppDrawerScreen(
         onDrawerDrag = onDrawerDrag,
         onDrawerSettle = onDrawerSettle,
         dragController = dragController,
-        onDragOutStart = onDragOutStart,
+        onDragOutStart = {
+            // Keep the result under the pointer until the drawer closes, but give up text input now.
+            keyboard?.hide()
+            onDragOutStart()
+        },
         // A drop is for the home profile the drawer shows as the finger lifts: the state is read then, and the
         // view model places nothing if another profile is on by the time it writes.
         onDropOnHome = { app, page, cellX, cellY ->
@@ -771,6 +776,7 @@ private fun AppDrawerContent(
                                 event.type == KeyEventType.KeyDown && !event.isShiftPressed && !event.isCtrlPressed &&
                                 !event.isAltPressed && !event.isMetaPressed && drawerFocus.moveFocus(FocusDirection.Up)
                         }
+                        .focusProperties { canFocus = !dragController.isIncomingFrom(DragSource.Drawer) }
                         .focusRequester(searchFocus)
                         .testTag(DRAWER_SEARCH_FIELD_TAG),
                 )
@@ -964,7 +970,7 @@ private fun AppDrawerContent(
                     when (tab) {
                         DrawerTab.Personal -> if (searchAtBottom) {
                             PersonalGridWithFrequentCard(
-                                searchFocus = searchFocus.takeIf { showSearch },
+                                searchFocus = searchFocus.takeIf { showSearch && !dragController.isIncomingFrom(DragSource.Drawer) },
                                 minimumGridHeight = 8.dp + maxOf(48.dp, drawerIconSize) + 8.dp,
                                 grid = { DrawerGrid(gridState, 0.dp, idleContent) },
                                 card = {
@@ -1803,6 +1809,7 @@ private fun DrawerAppCell(
     // and must act on the app as it is NOW: with the first touch's item, Edit opened a second
     // time showed the old icon and saving a name wiped a picture picked a moment earlier.
     val currentApp by rememberUpdatedState(app)
+    val currentOnDragOutStart by rememberUpdatedState(onDragOutStart)
     val currentClick by rememberUpdatedState(onAppClick)
     val currentLongClick by rememberUpdatedState(onAppLongClick)
     // [bounds] anchors the popup and is clipped by the grid; [origin] is the cell's real top-left,
@@ -1919,7 +1926,7 @@ private fun DrawerAppCell(
                                 IconPress.startsDrag(change.position, holdPos, dragStartPx)
                             ) {
                                 dragController.beginMove()
-                                onDragOutStart()
+                                currentOnDragOutStart()
                             }
                             if (dragController.moving) {
                                 dragController.update(origin + change.position)
