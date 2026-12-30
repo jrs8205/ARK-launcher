@@ -832,11 +832,10 @@ private fun AppDrawerContent(
                     content = content,
                 )
             }
-            val frequentCard: @Composable (Int) -> Unit = { available ->
+            val frequentCard: @Composable () -> Unit = {
                 FrequentAppsCard(
                     apps = frequentApps,
                     newest = newestApps,
-                    available = available,
                     columns = columns,
                     badges = badges,
                     badgeShowCount = badgeShowCount,
@@ -861,7 +860,7 @@ private fun AppDrawerContent(
                 run {
                     if (hasTopCard) {
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = { "frequent" }) {
-                            frequentCard(Constraints.Infinity)
+                            frequentCard()
                         }
                     }
                     // The folders lead, or sit among the apps by name (issue #22); each tile keeps its
@@ -997,10 +996,10 @@ private fun AppDrawerContent(
                                 searchFocus = searchFocus.takeIf { showSearch && !dragController.isIncomingFrom(DragSource.Drawer) },
                                 minimumGridHeight = 8.dp + maxOf(48.dp, drawerIconSize) + 8.dp,
                                 grid = { DrawerGrid(gridState, 0.dp, idleContent) },
-                                card = { available ->
+                                card = {
                                     if (frequentApps.isNotEmpty()) {
-                                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-                                            frequentCard(available - with(density) { 8.dp.roundToPx() })
+                                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = CardTop)) {
+                                            frequentCard()
                                         }
                                     }
                                 },
@@ -1064,7 +1063,7 @@ private fun PersonalGridWithFrequentCard(
     searchFocus: FocusRequester?,
     minimumGridHeight: Dp,
     grid: @Composable () -> Unit,
-    card: @Composable (Int) -> Unit,
+    card: @Composable () -> Unit,
 ) {
     var cardVisible by remember { mutableStateOf(false) }
     var cardHasFocus by remember { mutableStateOf(false) }
@@ -1074,18 +1073,19 @@ private fun PersonalGridWithFrequentCard(
             if (searchFocus != null) searchFocus.requestFocus() else focusManager.clearFocus()
         }
     }
-    SubcomposeLayout { constraints ->
-        val available = constraints.maxHeight - minimumGridHeight.roundToPx()
-        val gridBox = subcompose("grid") { Box { grid() } }.single()
-        val measuredCard = subcompose("card") {
-            Box(
-                Modifier
-                    .onFocusChanged { cardHasFocus = it.hasFocus }
-                    .onPreviewKeyEvent { !cardVisible && it.key.isButtonKey }
-                    .focusGroup(),
-            ) { card(available) }
-        }.single().measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-        val fits = measuredCard.height <= available
+    Layout(content = {
+        Box { grid() }
+        Box(
+            Modifier
+                .onFocusChanged { cardHasFocus = it.hasFocus }
+                .onPreviewKeyEvent { !cardVisible && it.key.isButtonKey }
+                .focusGroup(),
+        ) { card() }
+    }) { (gridBox, cardBox), constraints ->
+        val available = (constraints.maxHeight - minimumGridHeight.roundToPx()).coerceAtLeast(0)
+        val measuredCard = cardBox.measure(constraints.copy(minHeight = 0, maxHeight = available))
+        // A card without even its first row measures only its outer and inner padding.
+        val fits = measuredCard.height > CardTop.roundToPx() + 3 * CardPadding.roundToPx()
         cardVisible = fits
         val cardHeight = if (fits) measuredCard.height else 0
         val gridArea = gridBox.measure(constraints.copy(
@@ -1098,6 +1098,11 @@ private fun PersonalGridWithFrequentCard(
         }
     }
 }
+
+private val CardTop = 8.dp
+private val CardPadding = 10.dp
+
+internal val LocalCardComposition = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * The drawer's search field: a pill in [colors], with no underline. Everything on it takes [colors]' content
@@ -1701,8 +1706,8 @@ internal fun FrequentAppsCard(
     /** A held app and its bounds, for its menu. */
     onAppLongClick: (AppItem, Rect) -> Unit,
     newest: Boolean = false,
-    available: Int = Constraints.Infinity,
 ) {
+    LocalCardComposition.current?.let { observe -> androidx.compose.runtime.SideEffect(observe) }
     val p = LocalExpressivePalette.current
     Surface(
         color = p.surfaceHi,
@@ -1710,7 +1715,7 @@ internal fun FrequentAppsCard(
         shadowElevation = p.shadow,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 10.dp)
+            .padding(bottom = CardPadding)
             .testTag(DRAWER_FREQUENT_TAG),
     ) {
         var secondVisible by remember { mutableStateOf(true) }
@@ -1726,7 +1731,7 @@ internal fun FrequentAppsCard(
             .onFocusChanged { secondFocused = it.hasFocus }
             .onPreviewKeyEvent { !secondVisible && it.key.isButtonKey }
             .focusGroup()
-        Layout(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), content = {
+        Layout(modifier = Modifier.padding(horizontal = 8.dp, vertical = CardPadding), content = {
             Text(
                 text = stringResource(if (newest) R.string.drawer_new_apps else R.string.drawer_frequent_apps),
                 color = p.dim,
@@ -1764,12 +1769,16 @@ internal fun FrequentAppsCard(
                 }
             }
         }) { children, constraints ->
-            // The title and first row stay together. Reserve the actual padding (three rounded
-            // 10dp edges), and never squeeze or partially place the optional second row.
-            val parts = children.map { it.measure(constraints.copy(minHeight = 0, minWidth = 0)) }
-            val bothFit = parts.sumOf { it.height } + 3 * 10.dp.roundToPx() <= available
+            // The parents have deducted all padding already. Measure whole rows at their
+            // natural height and let the parent omit the entire card if even one cannot fit.
+            val parts = children.map { it.measure(constraints.copy(minHeight = 0, minWidth = 0, maxHeight = Constraints.Infinity)) }
+            val bothFit = parts.sumOf { it.height } <= constraints.maxHeight
             secondVisible = parts.size > 2 && bothFit
-            val shown = if (bothFit) parts else parts.take(2)
+            val shown = when {
+                bothFit -> parts
+                parts.take(2).sumOf { it.height } <= constraints.maxHeight -> parts.take(2)
+                else -> emptyList()
+            }
             layout(constraints.maxWidth, shown.sumOf { it.height }) {
                 var y = 0
                 for (part in shown) {
