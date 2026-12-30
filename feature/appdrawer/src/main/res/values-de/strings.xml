@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Fortsetzen</string>
     <string name="work_apps_paused_title">Geschäftliche Apps sind pausiert</string>
     <string name="work_apps_paused_body">Geschäftliche Apps können keine Benachrichtigungen senden, den Akku nicht nutzen und nicht auf deinen Standort zugreifen.</string>
+    <string name="drawer_hidden_apps">Ausgeblendete Apps</string>
 </resources>

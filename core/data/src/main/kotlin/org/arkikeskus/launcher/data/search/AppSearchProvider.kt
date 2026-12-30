@@ -20,11 +20,13 @@ class AppSearchProvider @Inject constructor(
 
     override suspend fun isEnabled(): Boolean = true
 
-    override suspend fun query(query: String): List<SearchResult> = matchingApps(
+    override suspend fun query(query: String): List<SearchResult> = query(query, includeHidden = false)
+
+    suspend fun query(query: String, includeHidden: Boolean): List<SearchResult> = matchingApps(
         apps = appRepository.apps.first(),
         query = query,
         hidden = settingsRepository.hiddenApps.first(),
-        findHidden = settingsRepository.settings.first().searchHiddenApps,
+        findHidden = includeHidden || settingsRepository.settings.first().searchHiddenApps,
     ).map { SearchResult.App(it) }
 }
 

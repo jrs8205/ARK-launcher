@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Réactiver</string>
     <string name="work_apps_paused_title">Les applis professionnelles sont en pause</string>
     <string name="work_apps_paused_body">Les applis professionnelles ne peuvent pas envoyer de notifications, utiliser la batterie ni accéder à votre position.</string>
+    <string name="drawer_hidden_apps">Applications masquées</string>
 </resources>

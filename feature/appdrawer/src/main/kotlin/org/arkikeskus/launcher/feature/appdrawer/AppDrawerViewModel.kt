@@ -26,9 +26,10 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.data.profile.homeProfileContent
@@ -75,10 +76,21 @@ internal fun newestFirst(apps: List<AppItem>, times: Map<String, Long>): List<Ap
     apps.sortedWith(compareByDescending<AppItem> { (times[it.badgeKey] ?: 0L).coerceAtLeast(0L) }
         .thenBy { it.label.lowercase() }.thenBy { it.key })
 
+internal fun AppDrawerUiState.withDates(answer: Pair<Long, Map<String, Long>>?): AppDrawerUiState {
+    val dates = answer?.takeIf { it.first == homeProfileId }?.second ?: return this
+    if (!showFrequentApps || !newestApps) return this
+    val known = apps.filter { it.badgeKey in dates }
+    return copy(frequentApps = newestFirst(known, dates).take(columns * if (twoAppRows) 2 else 1))
+}
+
 /** The work profile as the Work tab needs it; see `WorkProfile` in core/data for the fields. */
 data class WorkProfileUi(val paused: Boolean, val canPause: Boolean, val transitioning: Boolean)
 
 data class AppDrawerUiState(
+    val showingHidden: Boolean = false,
+    val passwordSet: Boolean = false,
+    val fieldSession: Long = 0,
+    internal val listedApps: List<AppItem> = emptyList(),
     /** The Personal grid while idle; the flat search results while searching. */
     val apps: List<AppItem> = emptyList(),
     /** The Work grid while idle (empty without a work profile and while searching). */
@@ -192,6 +204,7 @@ class AppDrawerViewModel @Inject constructor(
     private val customIcons: CustomIconStore,
     private val drawerWallpaper: DrawerWallpaperStore,
     private val systemUsage: org.arkikeskus.launcher.data.SystemUsageSync,
+    private val password: org.arkikeskus.launcher.data.PasswordCheck,
 ) : ViewModel() {
 
     private val _notices = Channel<HomeNotice>(Channel.BUFFERED)
@@ -231,7 +244,32 @@ class AppDrawerViewModel @Inject constructor(
         return slots
     }
 
-    private val query = MutableStateFlow("")
+    // Only the live field holds the text. Identity distinguishes A → B → A, even within
+    // one opening. Results and the two independent readiness signals carry numbers only.
+    private class Input(
+        val text: String = "",
+        val profile: Long = 0,
+        val revision: Long = 0,
+        val id: Long = 0,
+        val session: Long = 0,
+        val revealed: Boolean = false,
+    )
+    private val input = MutableStateFlow(Input())
+    private val checked = MutableStateFlow(0L)
+
+    private fun current(candidate: Input): Boolean {
+        val status = password.state.value
+        return candidate === input.value && status.ready && candidate.revision == status.revision &&
+            candidate.profile == kept.value.homeProfileId && kept.value.showSearch
+    }
+
+    private fun resetSearch(reveal: Boolean = false) {
+        val old = input.value
+        if (old.text.isEmpty() && !old.revealed) return
+        input.value = Input(profile = kept.value.homeProfileId, revision = password.state.value.revision,
+            id = old.id + 1, session = old.session + 1, revealed = reveal)
+    }
+
     private val selectedTabFlow = MutableStateFlow(DrawerTab.Personal)
 
     /** The private space's search row was tapped: its tab is to be shown as soon as it exists (a hidden
@@ -242,24 +280,26 @@ class AppDrawerViewModel @Inject constructor(
     private val privateSpaceFlow =
         combine(privateSpace.state, privateSpace.apps, privateSpace.iconEpochs) { space, apps, epochs -> Triple(space, apps, epochs) }
 
-    /** The results, tagged with the query they answer: the raw query reaches the state at once, the
-     *  results only after the debounce and the search, and the screen must tell the two apart. */
-    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-    private val searchResults: Flow<Pair<String, SearchResults>> = combine(
-        query.debounce { if (it.isBlank()) 0L else 200L }, // contacts hit ContentResolver; avoid per-keystroke
-        appRepository.apps,                                 // install/uninstall/rename re-runs a live query
-        // The private space locking, unlocking or changing its apps answers the query on screen again: its
-        // apps, and for a hidden space its own row, must not outlive the lock in results nobody retyped.
-        privateSpaceFlow,
-    ) { q, _, _ -> q }
-        .mapLatest { it to searchAggregator.search(it) }    // mapLatest cancels the previous run
+    private class Answer(val id: Long, val session: Long, val results: SearchResults)
 
-    /**
-     * The drawer's state without the private space's part and without the tabs: followed while the screen
-     * reads it and for five seconds after, and from then on kept as it last was, so a returning screen has its
-     * lists at once. Of the private space it holds only what a search answered ([AppDrawerUiState.privateResults]
-     * and the space's own row), as the search left it. Only [uiState] reads it.
-     */
+    // Debounce in parallel with verification. On a listing or lock change, recheck the
+    // permission for this exact input before starting any search provider again.
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private val answers = combine(
+        input.map { if (it.text.isBlank()) 0L else it.id }.debounce { if (it == 0L) 0L else 200L },
+        checked, password.state, appRepository.apps, privateSpaceFlow,
+    ) { id, _, _, _, _ -> id }
+        .transformLatest { id ->
+            val candidate = input.value
+            // A pending check or debounce cancels old work but leaves the last answer in this session.
+            if (id == 0L) {
+                emit(null)
+            } else if (id == candidate.id && current(candidate) && (!password.state.value.set || checked.value == id)) {
+                emit(Answer(id, candidate.session, searchAggregator.search(candidate.text, candidate.revealed)))
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Idle lists only. The field, the reveal and search answers never enter this cache. */
     private val kept: StateFlow<AppDrawerUiState> = combine(
         appRepository.apps.combine(appRepository.shortcutAccess) { apps, _ -> apps },
         // The settings and the home rows of ONE home profile: around a switch the two are for a moment of
@@ -323,8 +363,8 @@ class AppDrawerViewModel @Inject constructor(
             folderStyle = settings.drawerFolderStyle(),
         )
         OfOneProfile(state, content.drawerFolders, content.folderIcons)
-    }.combine(query.combine(notificationBadgeRepository.badges, ::Pair)) { own, (q, badges) ->
-        own.copy(state = own.state.copy(query = q, badges = badges))
+    }.combine(notificationBadgeRepository.badges) { own, badges ->
+        own.copy(state = own.state.copy(badges = badges))
     }.let { base ->
         combine(
             base,
@@ -335,20 +375,20 @@ class AppDrawerViewModel @Inject constructor(
             val folders = own.folders
             // Hidden apps leave every list (the search results too, unless the user asked the search to find
             // them: AppSearchProvider decides), the work profile's apps go to the Work grid, folders take their members out
-            // of the Personal grid only. While searching keep a flat list so folder members stay
-            // findable.
+            // of the Personal grid only. Searches and the revealed list use the unpartitioned apps.
             // With the setting on, apps on the home surface are hidden like hidden apps, but only from the
             // browsing list: a search keeps finding them (the search provider filters hidden apps itself).
-            val hiddenNow = if (state.hideHomeApps && state.query.isBlank()) hidden + state.onHomeKeys else hidden
+            val hiddenNow = if (state.hideHomeApps) hidden + state.onHomeKeys else hidden
             val partition = partitionDrawer(
                 apps = state.apps,
                 hidden = hiddenNow,
-                folders = if (state.query.isNotBlank()) emptyList() else folders,
+                folders = folders,
                 workSerial = profile?.userSerial,
                 sortFolders = state.sortDrawerFolders,
             )
             state.copy(
                 hiddenApps = hidden,
+                listedApps = state.apps,
                 apps = partition.personal,
                 workApps = partition.work,
                 folders = partition.folders.map { it.copy(icon = own.icons[FolderIconKey.drawer(it.id)]) },
@@ -358,25 +398,9 @@ class AppDrawerViewModel @Inject constructor(
                     ?.let { WorkProfileUi(it.paused, it.canPause, it.transitioning) },
             )
         }
-    }.combine(searchResults) { state, (answered, results) ->
-        if (state.query.isBlank()) {
-            state // idle drawer: apps + folders already prepared above
-        } else {
-            state.copy(
-                apps = results.apps,          // hidden-aware app matches from AppSearchProvider
-                workApps = emptyList(),        // one flat list across both profiles
-                folders = emptyList(),         // no folders while searching
-                calc = results.calc,
-                settingResults = results.settings,
-                contactResults = results.contacts,
-                privateResults = results.privateApps,
-                privateSpaceEntry = results.privateSpaceEntry,
-                searchPending = answered != state.query,
-            )
-        }
     }.combine(appUsageRepository.usage) { state, usage ->
         // Only the idle drawer gets a "most used" row; search keeps its own relevance order.
-        if (!state.showFrequentApps || state.newestApps || state.query.isNotBlank()) {
+        if (!state.showFrequentApps || state.newestApps) {
             state
         } else {
             val now = System.currentTimeMillis()
@@ -394,16 +418,16 @@ class AppDrawerViewModel @Inject constructor(
             state.copy(frequentApps = ranked)
         }
     }.combine(appRepository.installTimes) { state, answer ->
-        val dates = answer?.takeIf { it.first == state.homeProfileId }?.second
-        if (!state.showFrequentApps || !state.newestApps || state.query.isNotBlank() ||
-            dates == null || state.apps.any { it.badgeKey !in dates }
-        ) state else state.copy(
-            frequentApps = newestFirst(state.apps, dates).take(state.columns * if (state.twoAppRows) 2 else 1),
-        )
+        state.withDates(answer)
     }.combine(drawerWallpaper.shown) { state, shown ->
         // Only while it is the picture of the profile this state is of: the store follows a switch a moment
         // late (it reads the disk first), and the previous profile's picture is not this one's.
         state.copy(wallpaper = shown.of(state.homeProfileId))
+    }.onEach { state ->
+        val live = input.value
+        if ((live.revealed || live.text.isNotEmpty()) && (!state.showSearch || live.profile != state.homeProfileId)) {
+            resetSearch()
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -464,9 +488,9 @@ class AppDrawerViewModel @Inject constructor(
      * is read from [PrivateSpaceRepository], which follows the system whoever reads it, each time anew.
      */
     val uiState: StateFlow<AppDrawerUiState> = ReadNowStateFlow(
-        changes = merge<Any?>(kept, privateSpaceFlow, selectedTabFlow, wantsPrivateTab),
+        changes = merge<Any?>(kept, input, answers, password.state, privateSpaceFlow, selectedTabFlow, wantsPrivateTab),
         read = {
-            kept.value.withPrivateSpace(
+            kept.value.withSearch().withPrivateSpace(
                 space = privateSpace.state.value,
                 apps = privateSpace.apps.value,
                 iconEpochs = privateSpace.iconEpochs.value,
@@ -476,8 +500,60 @@ class AppDrawerViewModel @Inject constructor(
         },
     )
 
+    init {
+        viewModelScope.launch { password.load() }
+        viewModelScope.launch {
+            password.state.collect { status ->
+                if (input.value.revision != status.revision) resetSearch()
+            }
+        }
+        // StateFlow conflates edits while the single, non-interruptible derivation runs.
+        viewModelScope.launch {
+            combine(input, password.state) { candidate, status -> candidate to status }.collect { (candidate, status) ->
+                if (!status.set || candidate.text.isBlank() || !current(candidate)) return@collect
+                val match = password.matches(candidate.text)
+                if (current(candidate)) {
+                    if (match) resetSearch(reveal = true) else checked.value = candidate.id
+                }
+            }
+        }
+    }
+
+    private fun AppDrawerUiState.withSearch(): AppDrawerUiState {
+        val live = input.value
+        val status = password.state.value
+        val base = copy(passwordSet = status.set || !status.ready, fieldSession = live.session)
+        if (!showSearch || live.revision != status.revision || live.profile != homeProfileId) return base
+        if (live.text.isBlank()) {
+            if (!live.revealed) return base.copy(query = live.text)
+            return base.copy(
+                query = live.text, showingHidden = true,
+                apps = listedApps.filter { it.key in hiddenApps }, workApps = emptyList(),
+                folders = emptyList(), frequentApps = emptyList(),
+            )
+        }
+        val answer = answers.value?.takeIf { it.session == live.session }
+        val results = answer?.results ?: SearchResults()
+        return base.copy(
+            query = live.text, showingHidden = live.revealed,
+            apps = results.apps, workApps = emptyList(), folders = emptyList(), frequentApps = emptyList(),
+            calc = results.calc, settingResults = results.settings, contactResults = results.contacts,
+            privateResults = results.privateApps,
+            // withPrivateSpace applies the local name and lock rule to the live text.
+            privateSpaceEntry = results.privateSpaceEntry,
+            searchPending = answer?.id != live.id,
+        )
+    }
+
     fun onQueryChange(value: String) {
-        query.value = value
+        val old = input.value
+        if (old.text == value) return
+        input.value = Input(value, kept.value.homeProfileId, password.state.value.revision, old.id + 1,
+            old.session, old.revealed && current(old))
+    }
+
+    fun onDrawerStopped() {
+        if (input.value.revealed) resetSearch()
     }
 
     fun hideApp(appItem: AppItem) = viewModelScope.launchSettingsWrite(::notify) { settingsRepository.setAppHidden(appItem.key, true) }
@@ -495,11 +571,12 @@ class AppDrawerViewModel @Inject constructor(
     fun openPrivateSpace() {
         wantsPrivateTab.value = true
         if (privateSpace.state.value?.locked == true) setPrivateLocked(false)
-        query.value = ""
+        resetSearch()
     }
 
     /** The drawer closed: a wish for the Private tab that was not met (the unlock was cancelled) is given up. */
     fun onDrawerClosed() {
+        resetSearch()
         wantsPrivateTab.value = false
     }
 
@@ -530,6 +607,7 @@ class AppDrawerViewModel @Inject constructor(
      *  "most used" card is about to be looked at: what was opened elsewhere since the last time is counted
      *  in, if the user has switched that on (off the main thread: it asks the system). */
     fun onDrawerOpened() {
+        if (!password.state.value.ready) viewModelScope.launch { password.load() }
         privateSpace.refresh()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { systemUsage.sync() } }
     }

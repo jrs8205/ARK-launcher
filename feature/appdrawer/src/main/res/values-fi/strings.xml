@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Jatka</string>
     <string name="work_apps_paused_title">Työsovellukset on keskeytetty</string>
     <string name="work_apps_paused_body">Työsovellukset eivät voi lähettää ilmoituksia, käyttää akkua tai sijaintiasi.</string>
+    <string name="drawer_hidden_apps">Piilotetut sovellukset</string>
 </resources>

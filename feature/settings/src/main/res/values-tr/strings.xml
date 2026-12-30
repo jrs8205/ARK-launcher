@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Otomatik</string>
     <string name="settings_clock_widget_date_short">Kısa</string>
     <string name="settings_clock_widget_date_numbers">Sayısal</string>
+    <string name="settings_hidden_password">Gizli uygulamalar için şifre</string>
+    <string name="settings_hidden_password_desc">Şifreyi uygulama çekmecesinin arama alanına yazın. Gizli uygulamalar çekmeceyi kapatana kadar görünür.</string>
+    <string name="settings_hidden_password_new">Yeni şifre</string>
+    <string name="settings_hidden_password_repeat">Şifreyi tekrarlayın</string>
+    <string name="settings_hidden_password_remove">Şifreyi kaldır</string>
+    <string name="settings_hidden_password_mismatch">Şifreler eşleşmiyor.</string>
+    <string name="settings_hidden_password_short">En az 4 karakter.</string>
+    <string name="settings_hidden_password_set">Şifre ayarlandı</string>
 </resources>

@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Automatisch</string>
     <string name="settings_clock_widget_date_short">Kurz</string>
     <string name="settings_clock_widget_date_numbers">Numerisch</string>
+    <string name="settings_hidden_password">Passwort für ausgeblendete Apps</string>
+    <string name="settings_hidden_password_desc">Gib es ins Suchfeld der App-Übersicht ein. Die ausgeblendeten Apps bleiben sichtbar, bis du die Übersicht schließt.</string>
+    <string name="settings_hidden_password_new">Neues Passwort</string>
+    <string name="settings_hidden_password_repeat">Passwort wiederholen</string>
+    <string name="settings_hidden_password_remove">Passwort entfernen</string>
+    <string name="settings_hidden_password_mismatch">Die Passwörter stimmen nicht überein.</string>
+    <string name="settings_hidden_password_short">Mindestens 4 Zeichen.</string>
+    <string name="settings_hidden_password_set">Passwort festgelegt</string>
 </resources>

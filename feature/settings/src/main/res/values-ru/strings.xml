@@ -369,4 +369,12 @@
     <string name="settings_clock_widget_date_automatic">Автоматически</string>
     <string name="settings_clock_widget_date_short">Краткий</string>
     <string name="settings_clock_widget_date_numbers">Цифрами</string>
+    <string name="settings_hidden_password">Пароль для скрытых приложений</string>
+    <string name="settings_hidden_password_desc">Введите его в поле поиска в меню приложений. Скрытые приложения будут видны, пока вы не закроете меню.</string>
+    <string name="settings_hidden_password_new">Новый пароль</string>
+    <string name="settings_hidden_password_repeat">Повторите пароль</string>
+    <string name="settings_hidden_password_remove">Удалить пароль</string>
+    <string name="settings_hidden_password_mismatch">Пароли не совпадают.</string>
+    <string name="settings_hidden_password_short">Не менее 4 символов.</string>
+    <string name="settings_hidden_password_set">Пароль задан</string>
 </resources>

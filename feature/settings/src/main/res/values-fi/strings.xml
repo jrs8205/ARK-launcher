@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Automaattinen</string>
     <string name="settings_clock_widget_date_short">Lyhyt</string>
     <string name="settings_clock_widget_date_numbers">Numeroina</string>
+    <string name="settings_hidden_password">Piilotettujen sovellusten salasana</string>
+    <string name="settings_hidden_password_desc">Kirjoita se sovellusvalikon hakukenttään, niin piilotetut sovellukset näkyvät, kunnes valikko suljetaan.</string>
+    <string name="settings_hidden_password_new">Uusi salasana</string>
+    <string name="settings_hidden_password_repeat">Salasana uudelleen</string>
+    <string name="settings_hidden_password_remove">Poista salasana</string>
+    <string name="settings_hidden_password_mismatch">Salasanat eivät täsmää.</string>
+    <string name="settings_hidden_password_short">Vähintään 4 merkkiä.</string>
+    <string name="settings_hidden_password_set">Salasana asetettu</string>
 </resources>

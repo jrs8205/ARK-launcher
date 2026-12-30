@@ -19,6 +19,8 @@ import org.arkikeskus.launcher.data.search.SettingsSearchProvider
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class SearchModule {
+    @Binds abstract fun passwordCheck(password: org.arkikeskus.launcher.data.HiddenAppsPassword): org.arkikeskus.launcher.data.PasswordCheck
+
     @Binds @IntoSet abstract fun appProvider(p: AppSearchProvider): SearchProvider
     @Binds @IntoSet abstract fun settingsProvider(p: SettingsSearchProvider): SearchProvider
     @Binds @IntoSet abstract fun contactProvider(p: ContactSearchProvider): SearchProvider

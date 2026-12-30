@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.arkikeskus.launcher.data.FakeAppRowResolver
 import org.arkikeskus.launcher.data.InMemoryDataStore
 import org.arkikeskus.launcher.data.SettingsRepository
+import org.arkikeskus.launcher.data.HiddenAppsPassword
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemDao
 import org.arkikeskus.launcher.data.local.LauncherDatabase
@@ -47,6 +48,101 @@ class BackupRepositoryTest {
 
     private fun doc(settings: Map<String, Any>, vararg items: BackupItem, mainUserSerial: Long? = null) =
         BackupDocument(BackupCodec.FORMAT, "test", 0L, settings, items.toList(), mainUserSerial)
+
+    @Test fun newRecordsStoreFortyThousandRounds() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        HiddenAppsPassword(context).replace("Trail")
+        val bytes = context.noBackupFilesDir.resolve("drawer-password").readBytes()
+        assertThat(java.nio.ByteBuffer.wrap(bytes).getInt(4)).isEqualTo(40_000)
+    }
+
+    @Test fun olderRecordsKeepTheirCountAndIgnoreOuterSpaces() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val salt = ByteArray(16) { it.toByte() }
+        val spec = javax.crypto.spec.PBEKeySpec("Trail".toCharArray(), salt, 15_000, 256)
+        val hash = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val old = java.nio.ByteBuffer.allocate(56).putInt(1).putInt(15_000).put(salt).put(hash)
+        context.noBackupFilesDir.resolve("drawer-password").writeBytes(old.array())
+        val fresh = HiddenAppsPassword(context)
+        assertThat(fresh.matches("Trail")).isTrue()
+        assertThat(fresh.matches("  Trail ")).isTrue()
+    }
+
+    @Test fun loadingAndSavingRemoveStrayPasswordFilesOnly() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val passwords = HiddenAppsPassword(context)
+        val stray = context.noBackupFilesDir.resolve("drawer123.tmp")
+        val other = context.noBackupFilesDir.resolve("other.tmp")
+        other.writeText("other")
+        stray.writeBytes(ByteArray(56))
+        passwords.load()
+        assertThat(stray.exists()).isFalse()
+        stray.writeBytes(ByteArray(56))
+        passwords.replace("Trail")
+        assertThat(stray.exists()).isFalse()
+        assertThat(other.readText()).isEqualTo("other")
+    }
+
+    @Test fun impossibleRecordsAreRemoved() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val file = context.noBackupFilesDir.resolve("drawer-password")
+        for ((version, rounds) in listOf(2 to 15_000, 1 to 0, 1 to 1_000_001)) {
+            file.writeBytes(java.nio.ByteBuffer.allocate(56).putInt(version).putInt(rounds).array())
+            val passwords = HiddenAppsPassword(context)
+            passwords.load()
+            assertThat(passwords.state.value.ready).isTrue()
+            assertThat(passwords.state.value.set).isFalse()
+            assertThat(file.exists()).isFalse()
+        }
+    }
+
+    @Test fun passwordIsSaltedAndReadBackOnlyAsAVerifier() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val passwords = HiddenAppsPassword(context)
+        val file = context.noBackupFilesDir.resolve("drawer-password")
+        passwords.replace("  Trail  ")
+        val first = file.readBytes()
+        passwords.replace("Trail")
+        val second = file.readBytes()
+        assertThat(first).hasLength(56)
+        assertThat(first.decodeToString()).doesNotContain("Trail")
+        assertThat(first.copyOfRange(8, 24)).isNotEqualTo(second.copyOfRange(8, 24))
+        assertThat(first.copyOfRange(24, 56)).isNotEqualTo(second.copyOfRange(24, 56))
+        val fresh = HiddenAppsPassword(context)
+        fresh.load()
+        assertThat(fresh.matches("Trail")).isTrue()
+        val started = System.nanoTime()
+        repeat(5) { assertThat(fresh.matches("trail")).isFalse() }
+        println("Average check (ms) = " + (System.nanoTime() - started) / 5_000_000.0)
+        passwords.replace("next")
+        assertThat(passwords.matches("Trail")).isFalse()
+        assertThat(passwords.matches("next")).isTrue()
+        passwords.replace(null)
+        assertThat(file.exists()).isFalse()
+        assertThat(passwords.matches("next")).isFalse()
+    }
+
+    @Test fun exportingAndRestoringNeverTouchThePassword() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val passwords = HiddenAppsPassword(context)
+        val file = context.noBackupFilesDir.resolve("drawer-password")
+        val backup = repo()
+        val before = backup.exportDocument(0, "test")
+        passwords.replace("Unlisted")
+        val bytes = file.readBytes()
+        val exported = BackupCodec.encode(backup.exportDocument(0, "test"))
+        assertThat(BackupCodec.decode(exported).settings).isEqualTo(before.settings)
+        assertThat(exported).doesNotContain("Unlisted")
+        assertThat(exported).doesNotContain("drawer-password")
+        val forged = doc(mapOf("home_columns" to 4, "drawer-password" to bytes.decodeToString(), "hidden_apps_password" to "Another"))
+        backup.restoreDocument(forged, emptyList())
+        assertThat(file.readBytes()).isEqualTo(bytes)
+        assertThat(HiddenAppsPassword(context).matches("Unlisted")).isTrue()
+        passwords.replace(null)
+        backup.restoreDocument(forged, emptyList())
+        assertThat(file.exists()).isFalse()
+        assertThat(HiddenAppsPassword(context).matches("Another")).isFalse()
+    }
 
     @Test
     fun restore_keepsOnlyAppsInstalledInTheLaunchersProfile() = runTest {

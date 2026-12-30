@@ -82,6 +82,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, openPage: String? = null) {
     SettingsWhenRead(
         s = s,
         lists = SettingsLists(
+            passwords = viewModel.passwords,
             apps = allApps,
             hiddenKeys = hiddenKeys,
             // The folders of the profile the page is about, or none yet: never another profile's.
@@ -138,6 +139,7 @@ internal fun drawerFoldersShown(read: FoldersOfProfile?, profile: Long?): List<D
  *  a private space on this phone (some rows exist only then), and the home profiles in their order (which one is
  *  in use the settings say themselves, `LauncherSettings.homeProfileId`). */
 internal class SettingsLists(
+    val passwords: org.arkikeskus.launcher.data.HiddenAppsPassword? = null,
     val apps: List<AppItem> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
     val drawerFolders: List<DrawerFolder>? = emptyList(),

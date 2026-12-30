@@ -26,7 +26,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import org.arkikeskus.launcher.model.LauncherSettings
@@ -50,13 +54,14 @@ class SettingsNavigationTest {
 
     @Before fun nothingRemembered() = SettingsScrollMemory.clear()
     private val res = RuntimeEnvironment.getApplication().resources
+    private var passwords = org.arkikeskus.launcher.data.HiddenAppsPassword(RuntimeEnvironment.getApplication())
     private val recorded = RecordedActions()
 
     private fun show(settings: LauncherSettings = LauncherSettings(), openPage: String? = null) {
         compose.setContent {
             SettingsContent(
                 s = settings,
-                lists = SettingsLists(),
+                lists = SettingsLists(passwords = passwords),
                 actions = recorded.actions,
                 blurAvailability = BlurAvailability.AVAILABLE,
                 openPage = openPage,
@@ -313,9 +318,147 @@ class SettingsNavigationTest {
     }
 
     @Test fun drawerChoicesAreSearchable() {
-        for ((text, id) in listOf("keyboard" to "A26", "Newly installed" to "A7", "Rows in the apps card" to "A27")) {
+        for ((text, id) in listOf("keyboard" to "A26", "Newly installed" to "A7", "Rows in the apps card" to "A27", "Password for hidden apps" to "A28")) {
             assertThat(searchSettings(text, searchableSettings(res)).map { it.setting.id }).contains(id)
         }
+    }
+
+    private fun openPassword() {
+        show()
+        open(SettingsCategory.DRAWER)
+        tapPassword()
+    }
+
+    private fun tapPassword() {
+        compose.waitUntil(10_000) { passwords.state.value.ready }
+        compose.onNodeWithText("Password for hidden apps").performScrollTo().performClick()
+    }
+
+    private fun save(first: String, second: String) {
+        val fields = compose.onAllNodes(hasSetTextAction())
+        for ((index, text) in listOf(first, second).withIndex()) {
+            assertThat(fields[index].fetchSemanticsNode().config.contains(SemanticsProperties.Password)).isTrue()
+            fields[index].performTextReplacement(text)
+        }
+        compose.onNodeWithText("Save").performClick()
+    }
+
+    @Test fun passwordErrorIsAnnouncedPolitely() {
+        openPassword()
+        save("abc", "abc")
+        val error = compose.onNodeWithText("At least 4 characters.", useUnmergedTree = true)
+        assertThat(error.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+            .isEqualTo(androidx.compose.ui.semantics.LiveRegionMode.Polite)
+    }
+
+    @Test fun passwordDialogKeepsBothFieldsOutOfSavedState() {
+        val registry = androidx.compose.runtime.saveable.SaveableStateRegistry(null) { true }
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides registry,
+            ) { HiddenPasswordRow(passwords) }
+        }
+        compose.waitUntil(10_000) { passwords.state.value.ready }
+        compose.onNodeWithText("Password for hidden apps").performClick()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("first entry")
+        fields[1].performTextReplacement("second entry")
+        val saved = compose.runOnIdle { registry.performSave().values.flatten() }
+        assertThat(saved.map { (it as? androidx.compose.runtime.State<*>)?.value ?: it })
+            .containsNoneOf("first entry", "second entry")
+    }
+
+    @Test fun passwordDialogHasTheEditorMargin() {
+        openPassword()
+        val title = compose.onNode(hasText("Password for hidden apps") and
+            hasAnyAncestor(androidx.compose.ui.test.isDialog())).fetchSemanticsNode()
+        // 24 dp outside the surface, then the dialog's own 24 dp.
+        assertThat(title.boundsInRoot.left).isWithin(1f).of(with(compose.density) { 48.dp.toPx() })
+    }
+
+    @Test fun passwordFieldsAskForAPasswordKeyboard() {
+        openPassword()
+        for (i in 0..1) {
+            compose.onAllNodes(hasSetTextAction())[i].performClick()
+            compose.runOnIdle {
+                val host = android.view.inspector.WindowInspector.getGlobalWindowViews()
+                    .mapNotNull { it.findFocus() }.last { it.onCheckIsTextEditor() }
+                val info = android.view.inputmethod.EditorInfo()
+                assertThat(host.onCreateInputConnection(info)).isNotNull()
+                assertThat(info.inputType and android.text.InputType.TYPE_MASK_VARIATION)
+                    .isEqualTo(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            }
+        }
+    }
+
+    @Test fun passwordWriteFailureKeepsTheDialogAndRestoresReadiness() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val store = object : android.content.ContextWrapper(RuntimeEnvironment.getApplication()) {
+            @Volatile var fail = false
+            override fun getNoBackupFilesDir(): java.io.File {
+                if (fail) {
+                    release.await()
+                    throw java.io.IOException()
+                }
+                return super.getNoBackupFilesDir()
+            }
+        }
+        passwords = org.arkikeskus.launcher.data.HiddenAppsPassword(store)
+        openPassword()
+        store.fail = true
+        try {
+            save("Rose", "Rose")
+            compose.waitUntil(10_000) { !passwords.state.value.ready }
+            compose.runOnIdle {
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+                dialog.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.onNodeWithText("Save").assertExists()
+        } finally {
+            release.countDown()
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("The change could not be saved. Nothing was changed.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(passwords.state.value.ready).isTrue()
+        assertThat(passwords.state.value.set).isFalse()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+    }
+
+    @Test fun passwordCountsCodePointsAndRejectsAnOversizedPaste() {
+        openPassword()
+        compose.onNodeWithText("Remove password").assertDoesNotExist()
+        save("  abc ", "abc")
+        compose.onNodeWithText("At least 4 characters.").assertExists()
+        save("abcD", "abcd")
+        compose.onNodeWithText("The passwords do not match.").assertExists()
+        save("😀".repeat(3), "😀".repeat(3))
+        compose.onNodeWithText("At least 4 characters.").assertExists()
+        save("a".repeat(65), "a".repeat(65))
+        compose.onNodeWithText("Save").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Password set", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun passwordCanBeSetChangedAndRemovedWithoutTheOldOne() {
+        openPassword()
+        fun waitForSave() = compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty()
+        }
+        save("  Rose ", "Rose")
+        waitForSave()
+        compose.onNodeWithText("Password set", substring = true).assertExists()
+        tapPassword()
+        val maximum = "😀".repeat(64)
+        save(maximum, maximum)
+        waitForSave()
+        assertThat(passwords.state.value.revision).isEqualTo(2L)
+        tapPassword()
+        compose.onNodeWithText("Remove password").performClick()
+        waitForSave()
+        compose.onNodeWithText("Password set", substring = true).assertDoesNotExist()
+        assertThat(passwords.state.value.set).isFalse()
     }
 
     @Test fun drawerChoicesFollowTheirParents() {

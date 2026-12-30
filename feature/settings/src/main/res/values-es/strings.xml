@@ -365,4 +365,12 @@
     <string name="settings_clock_widget_date_automatic">Automático</string>
     <string name="settings_clock_widget_date_short">Corto</string>
     <string name="settings_clock_widget_date_numbers">Numérico</string>
+    <string name="settings_hidden_password">Contraseña para las aplicaciones ocultas</string>
+    <string name="settings_hidden_password_desc">Escríbela en el campo de búsqueda del cajón de aplicaciones para ver las aplicaciones ocultas hasta que lo cierres.</string>
+    <string name="settings_hidden_password_new">Nueva contraseña</string>
+    <string name="settings_hidden_password_repeat">Repetir contraseña</string>
+    <string name="settings_hidden_password_remove">Eliminar contraseña</string>
+    <string name="settings_hidden_password_mismatch">Las contraseñas no coinciden.</string>
+    <string name="settings_hidden_password_short">Al menos 4 caracteres.</string>
+    <string name="settings_hidden_password_set">Contraseña establecida</string>
 </resources>

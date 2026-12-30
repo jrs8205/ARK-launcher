@@ -100,9 +100,15 @@ internal class DrawerWiring(
     var refuseQuietMode = false
     /** While set and not completed, every search waits on it: a slow source (contacts) that holds the answer back. */
     @Volatile var searchGate: CompletableDeferred<Unit>? = null
+    val queries = java.util.concurrent.CopyOnWriteArrayList<String>()
+    fun reload(profiles: List<ProfileSnapshot> = this.profiles) {
+        this.profiles = profiles
+        profileChanges.tryEmit(Unit)
+    }
     private val slowSource = object : SearchProvider {
         override suspend fun isEnabled(): Boolean = true
         override suspend fun query(query: String): List<SearchResult> {
+            queries.add(query)
             searchGate?.await()
             return emptyList()
         }
@@ -174,7 +180,7 @@ internal class DrawerWiring(
     /** Making and switching home profiles, as Settings does. */
     val homeProfiles = HomeProfileRepository(profileStore, homeLayoutRepository, settingsRepository, source, DrawerWallpaperStore(context)) { }
 
-    fun viewModel(): AppDrawerViewModel = AppDrawerViewModel(
+    fun viewModel(password: org.arkikeskus.launcher.data.PasswordCheck = org.arkikeskus.launcher.data.HiddenAppsPassword(context)): AppDrawerViewModel = AppDrawerViewModel(
         context,
         appRepository,
         settingsRepository,
@@ -197,6 +203,7 @@ internal class DrawerWiring(
             },
             appUsageRepository, appRepository,
         ),
+        password,
     )
 
     /** The user's own picture behind the drawer (DrawerWallpaperStore), in the app's files. */

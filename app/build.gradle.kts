@@ -127,6 +127,7 @@ dependencies {
     // Writes the shipped baseline profile into ART's profile store on the first start after an install.
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
+    testImplementation(testFixtures(project(":core:data")))
     testImplementation(libs.junit)
     testImplementation(libs.google.truth)
     testImplementation(libs.robolectric)

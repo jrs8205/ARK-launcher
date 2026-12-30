@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Возобновить</string>
     <string name="work_apps_paused_title">Рабочие приложения приостановлены</string>
     <string name="work_apps_paused_body">Рабочие приложения не могут отправлять уведомления, расходовать заряд батареи и получать доступ к вашему местоположению.</string>
+    <string name="drawer_hidden_apps">Скрытые приложения</string>
 </resources>

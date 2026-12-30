@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Automatiskt</string>
     <string name="settings_clock_widget_date_short">Kort</string>
     <string name="settings_clock_widget_date_numbers">Numeriskt</string>
+    <string name="settings_hidden_password">Lösenord för dolda appar</string>
+    <string name="settings_hidden_password_desc">Skriv det i applådans sökfält för att se de dolda apparna tills du stänger applådan.</string>
+    <string name="settings_hidden_password_new">Nytt lösenord</string>
+    <string name="settings_hidden_password_repeat">Upprepa lösenordet</string>
+    <string name="settings_hidden_password_remove">Ta bort lösenordet</string>
+    <string name="settings_hidden_password_mismatch">Lösenorden stämmer inte överens.</string>
+    <string name="settings_hidden_password_short">Minst 4 tecken.</string>
+    <string name="settings_hidden_password_set">Lösenord inställt</string>
 </resources>

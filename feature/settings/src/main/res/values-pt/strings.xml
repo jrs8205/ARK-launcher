@@ -365,4 +365,12 @@
     <string name="settings_clock_widget_date_automatic">Automático</string>
     <string name="settings_clock_widget_date_short">Curto</string>
     <string name="settings_clock_widget_date_numbers">Numérico</string>
+    <string name="settings_hidden_password">Senha para apps ocultos</string>
+    <string name="settings_hidden_password_desc">Digite a senha no campo de busca da gaveta de apps para ver os apps ocultos até fechar a gaveta.</string>
+    <string name="settings_hidden_password_new">Nova senha</string>
+    <string name="settings_hidden_password_repeat">Repetir senha</string>
+    <string name="settings_hidden_password_remove">Remover senha</string>
+    <string name="settings_hidden_password_mismatch">As senhas não coincidem.</string>
+    <string name="settings_hidden_password_short">Pelo menos 4 caracteres.</string>
+    <string name="settings_hidden_password_set">Senha definida</string>
 </resources>

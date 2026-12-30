@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Återuppta</string>
     <string name="work_apps_paused_title">Jobbappar har pausats</string>
     <string name="work_apps_paused_body">Jobbappar kan inte skicka aviseringar, använda batteriet eller komma åt din plats.</string>
+    <string name="drawer_hidden_apps">Dolda appar</string>
 </resources>

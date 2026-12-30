@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Torra a ativare</string>
     <string name="work_apps_paused_title">Sas aplicatziones de traballu sunt in pàusa</string>
     <string name="work_apps_paused_body">Sas aplicatziones de traballu non podent imbiare notìficas, impreare sa bateria o atzèdere a sa positzione tua.</string>
+    <string name="drawer_hidden_apps">Aplicatziones cuadas</string>
 </resources>

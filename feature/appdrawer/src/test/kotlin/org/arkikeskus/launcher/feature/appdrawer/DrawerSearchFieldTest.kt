@@ -33,11 +33,28 @@ class DrawerSearchFieldTest {
         field.performClick()
         compose.waitForIdle()
         compose.runOnIdle {
-            val host = android.view.inspector.WindowInspector.getGlobalWindowViews()
-                .mapNotNull { it.findFocus() }.last { it.onCheckIsTextEditor() }
-            val info = android.view.inputmethod.EditorInfo()
-            assertThat(host.onCreateInputConnection(info)).isNotNull()
-            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).isNotEqualTo(0)
+            val info = searchEditorInfo()
+            assertThat(info.inputType).isEqualTo(
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                    android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT,
+            )
+            assertThat(info.imeOptions).isEqualTo(
+                android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN,
+            )
+        }
+    }
+
+    @Test fun aPasswordChangesOnlyTheSearchKeyboardOptions() {
+        compose.setContent {
+            DrawerSearchField("", {}, SearchFieldColors(Color.Black, Color.White, Color.White, Color.Gray), passwordSet = true)
+        }
+        compose.onNode(hasSetTextAction()).performClick()
+        compose.runOnIdle {
+            val info = searchEditorInfo()
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).isEqualTo(0)
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT).isEqualTo(0)
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).isNotEqualTo(0)
+            assertThat(info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING).isNotEqualTo(0)
         }
     }
 
@@ -64,4 +81,12 @@ class DrawerSearchFieldTest {
         assertThat(seen?.handleColor).isEqualTo(colors.selectionHandle)
         assertThat(seen?.backgroundColor).isEqualTo(colors.selectionBackground)
     }
+}
+
+internal fun searchEditorInfo(): android.view.inputmethod.EditorInfo {
+    val host = android.view.inspector.WindowInspector.getGlobalWindowViews()
+        .mapNotNull { it.findFocus() }.last { it.onCheckIsTextEditor() }
+    val info = android.view.inputmethod.EditorInfo()
+    assertThat(host.onCreateInputConnection(info)).isNotNull()
+    return info
 }

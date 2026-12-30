@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Reanudar</string>
     <string name="work_apps_paused_title">Las aplicaciones de trabajo están en pausa</string>
     <string name="work_apps_paused_body">Las aplicaciones de trabajo no pueden enviar notificaciones, usar la batería ni acceder a tu ubicación.</string>
+    <string name="drawer_hidden_apps">Aplicaciones ocultas</string>
 </resources>

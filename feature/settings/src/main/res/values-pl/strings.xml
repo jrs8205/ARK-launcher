@@ -369,4 +369,12 @@
     <string name="settings_clock_widget_date_automatic">Automatyczny</string>
     <string name="settings_clock_widget_date_short">Krótki</string>
     <string name="settings_clock_widget_date_numbers">Liczbowy</string>
+    <string name="settings_hidden_password">Hasło do ukrytych aplikacji</string>
+    <string name="settings_hidden_password_desc">Wpisz je w polu wyszukiwania w szufladzie aplikacji. Ukryte aplikacje będą widoczne do zamknięcia szuflady.</string>
+    <string name="settings_hidden_password_new">Nowe hasło</string>
+    <string name="settings_hidden_password_repeat">Powtórz hasło</string>
+    <string name="settings_hidden_password_remove">Usuń hasło</string>
+    <string name="settings_hidden_password_mismatch">Hasła nie są takie same.</string>
+    <string name="settings_hidden_password_short">Co najmniej 4 znaki.</string>
+    <string name="settings_hidden_password_set">Hasło ustawione</string>
 </resources>

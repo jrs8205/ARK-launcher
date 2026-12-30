@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Wznów</string>
     <string name="work_apps_paused_title">Aplikacje służbowe są wstrzymane</string>
     <string name="work_apps_paused_body">Aplikacje służbowe nie mogą wysyłać powiadomień, korzystać z baterii ani uzyskiwać dostępu do twojej lokalizacji.</string>
+    <string name="drawer_hidden_apps">Ukryte aplikacje</string>
 </resources>

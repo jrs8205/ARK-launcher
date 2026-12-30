@@ -365,4 +365,12 @@
     <string name="settings_clock_widget_date_automatic">Automatique</string>
     <string name="settings_clock_widget_date_short">Court</string>
     <string name="settings_clock_widget_date_numbers">Numérique</string>
+    <string name="settings_hidden_password">Mot de passe des applications masquées</string>
+    <string name="settings_hidden_password_desc">Saisissez-le dans le champ de recherche du tiroir d\'applications. Les applications masquées resteront visibles jusqu\'à la fermeture du tiroir.</string>
+    <string name="settings_hidden_password_new">Nouveau mot de passe</string>
+    <string name="settings_hidden_password_repeat">Répéter le mot de passe</string>
+    <string name="settings_hidden_password_remove">Supprimer le mot de passe</string>
+    <string name="settings_hidden_password_mismatch">Les mots de passe ne correspondent pas.</string>
+    <string name="settings_hidden_password_short">Au moins 4 caractères.</string>
+    <string name="settings_hidden_password_set">Mot de passe défini</string>
 </resources>

@@ -199,6 +199,7 @@ internal fun DrawerRows(
             actions::setSearchHiddenApps,
         )
     }
+    SettingRow("A28") { HiddenPasswordRow(lists.passwords) }
 }
 
 /**

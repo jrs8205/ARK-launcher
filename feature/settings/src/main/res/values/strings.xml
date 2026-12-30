@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Automatic</string>
     <string name="settings_clock_widget_date_short">Short</string>
     <string name="settings_clock_widget_date_numbers">Numbers</string>
+    <string name="settings_hidden_password">Password for hidden apps</string>
+    <string name="settings_hidden_password_desc">Type it in the app drawer\'s search field to see the hidden apps until the drawer closes.</string>
+    <string name="settings_hidden_password_new">New password</string>
+    <string name="settings_hidden_password_repeat">Repeat password</string>
+    <string name="settings_hidden_password_remove">Remove password</string>
+    <string name="settings_hidden_password_mismatch">The passwords do not match.</string>
+    <string name="settings_hidden_password_short">At least 4 characters.</string>
+    <string name="settings_hidden_password_set">Password set</string>
 </resources>

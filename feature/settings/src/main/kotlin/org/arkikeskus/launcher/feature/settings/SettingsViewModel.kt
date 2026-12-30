@@ -76,6 +76,7 @@ internal fun gridNotice(result: HomeProfileRepository.GridChange): SettingsNotic
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
+    val passwords: org.arkikeskus.launcher.data.HiddenAppsPassword,
     private val iconPackRepository: IconPackRepository,
     private val customIcons: CustomIconStore,
     appRepository: AppRepository,

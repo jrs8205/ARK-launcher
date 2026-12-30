@@ -89,7 +89,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -291,7 +295,6 @@ fun AppDrawerScreen(
         if (!canInteract) {
             viewModel.onDrawerClosed()
             focusManager.clearFocus()
-            viewModel.onQueryChange("")
             menuTarget = null
             renameTarget = null
             folderCard = null
@@ -303,17 +306,31 @@ fun AppDrawerScreen(
     // icon picker, a folder's card, a folder's sheet with its Add-apps dialog: separate windows that
     // the drawer sliding away would leave standing over the home screen), drop search focus (which
     // hides the soft keyboard) and reset the query, so the drawer reopens fresh.
-    val inUse by rememberUpdatedState(drawerOpen)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                // The menu and editor keep their own app references outside the result list.
+                if (viewModel.uiState.value.showingHidden) {
+                    menuTarget = null
+                    privateMenu = null
+                    renameTarget = null
+                }
+                viewModel.onDrawerStopped()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(homeSignals) {
         homeSignals.collect {
-            handled = inUse
+            viewModel.onDrawerClosed()
             privateMenu = null
             menuTarget = null
             renameTarget = null
             folderCard = null
             editFolder = null
             focusManager.clearFocus()
-            viewModel.onQueryChange("")
         }
     }
 
@@ -384,6 +401,9 @@ fun AppDrawerScreen(
         folders = uiState.folders,
         mixFolders = uiState.mixDrawerFolders,
         query = uiState.query,
+        showingHidden = uiState.showingHidden,
+        passwordSet = uiState.passwordSet,
+        fieldSession = uiState.fieldSession,
         columns = uiState.columns,
         badges = badges,
         badgeShowCount = uiState.notificationDotCount,
@@ -400,7 +420,6 @@ fun AppDrawerScreen(
         dragController = dragController,
         onDragOutStart = {
             // Keep the result under the pointer until the drawer closes, but give up text input now.
-            handled = true
             keyboard?.hide()
             onDragOutStart()
         },
@@ -653,6 +672,9 @@ private fun AppDrawerContent(
     /** Issue #22: the folders seated among the apps by name instead of leading the grid. */
     mixFolders: Boolean,
     query: String,
+    showingHidden: Boolean,
+    passwordSet: Boolean,
+    fieldSession: Long,
     columns: Int,
     badges: Map<String, Int>,
     badgeShowCount: Boolean,
@@ -786,6 +808,9 @@ private fun AppDrawerContent(
                 }
                 DrawerSearchField(
                     query = query,
+                    passwordSet = passwordSet,
+                    fieldSession = fieldSession,
+                    restoreFocus = showingHidden,
                     onQueryChange = onQueryChange,
                     colors = field,
                     modifier = Modifier
@@ -805,7 +830,8 @@ private fun AppDrawerContent(
             }
             if (showSearch && !fieldAtBottom) searchField()
             val context = LocalContext.current
-            val searching = query.isNotBlank()
+            val hiddenList = showingHidden && query.isBlank()
+            val searching = hiddenList || query.isNotBlank()
             var gridWidthPx by remember { mutableStateOf(0) }
             val density = LocalDensity.current
             // Icon size derived from the column width so 6–7 columns fit a narrow screen (the fixed
@@ -913,9 +939,9 @@ private fun AppDrawerContent(
                             PrivateSpaceEntryRow(onOpen = onOpenPrivateSpace)
                         }
                     }
-                    if (apps.isNotEmpty() || privateResults.isNotEmpty()) {
+                    if (hiddenList || apps.isNotEmpty() || privateResults.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = { "header" }) {
-                            ExpressiveSectionTitle(stringResource(R.string.search_section_apps), color = MaterialTheme.colorScheme.onSurface)
+                            ExpressiveSectionTitle(stringResource(if (hiddenList) R.string.drawer_hidden_apps else R.string.search_section_apps), color = MaterialTheme.colorScheme.onSurface)
                         }
                         appCells(apps, badges, badgeShowCount, badgeScale, showLabels, drawerIconSize, onAppClick,
                             onAppLongClick, dragController, onDragOutStart, onDropOnHome, onDropOnDock, haptics, locked)
@@ -1110,50 +1136,79 @@ internal val LocalCardComposition = androidx.compose.runtime.staticCompositionLo
  * labels around it are white). [placeholder] is the hint; it is composed inside the field, so a test's probe there
  * sees the selection colours the field's text really gets.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun DrawerSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     colors: SearchFieldColors,
     modifier: Modifier = Modifier,
+    passwordSet: Boolean = false,
+    fieldSession: Long = 0,
+    restoreFocus: Boolean = false,
     placeholder: @Composable () -> Unit = { Text(stringResource(R.string.app_drawer_search_hint)) },
 ) {
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        singleLine = true,
-        placeholder = placeholder,
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        painter = painterResource(LauncherIcons.Close),
-                        contentDescription = stringResource(R.string.search_clear),
-                        tint = colors.content,
-                    )
+    var focused by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    // A matched value must leave the field's own undo history as well as the view model.
+    androidx.compose.runtime.key(fieldSession) {
+        val refocus = remember { restoreFocus && focused }
+        LaunchedEffect(Unit) { if (refocus) focus.requestFocus() }
+        val interceptor = remember(passwordSet) {
+            PlatformTextInputInterceptor { request, next ->
+                next.startInputMethod { info ->
+                    request.createInputConnection(info).also {
+                        if (passwordSet) {
+                            info.inputType = info.inputType or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                            info.imeOptions = info.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                        }
+                    }
                 }
             }
-        },
-        shape = PillShape,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = colors.container,
-            unfocusedContainerColor = colors.container,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            cursorColor = colors.content,
-            focusedTextColor = colors.content,
-            unfocusedTextColor = colors.content,
-            focusedPlaceholderColor = colors.content,
-            unfocusedPlaceholderColor = colors.content,
-            // Not the theme's: the handles and the highlight are fitted to what the field looks like.
-            selectionColors = TextSelectionColors(
-                handleColor = colors.selectionHandle,
-                backgroundColor = colors.selectionBackground,
-            ),
-        ),
-        modifier = modifier,
-    )
+        }
+        InterceptPlatformTextInput(interceptor) {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                keyboardOptions = if (passwordSet) {
+                    KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None)
+                } else {
+                    KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                },
+                singleLine = true,
+                placeholder = placeholder,
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                painter = painterResource(LauncherIcons.Close),
+                                contentDescription = stringResource(R.string.search_clear),
+                                tint = colors.content,
+                            )
+                        }
+                    }
+                },
+                shape = PillShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = colors.container,
+                    unfocusedContainerColor = colors.container,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = colors.content,
+                    focusedTextColor = colors.content,
+                    unfocusedTextColor = colors.content,
+                    focusedPlaceholderColor = colors.content,
+                    unfocusedPlaceholderColor = colors.content,
+                    // Not the theme's: the handles and the highlight are fitted to what the field looks like.
+                    selectionColors = TextSelectionColors(
+                        handleColor = colors.selectionHandle,
+                        backgroundColor = colors.selectionBackground,
+                    ),
+                ),
+                modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+            )
+        }
+    }
 }
 
 /** Visual pull-down affordance: a small pill below the status bar. */

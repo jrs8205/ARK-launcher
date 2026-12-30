@@ -12,6 +12,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import org.arkikeskus.launcher.data.HiddenAppsPassword
+import org.arkikeskus.launcher.data.PasswordCheck
+import org.arkikeskus.launcher.data.PasswordStatus
 import org.arkikeskus.launcher.data.ProfileKind
 import org.arkikeskus.launcher.data.ProfileSnapshot
 import org.junit.After
@@ -39,11 +42,15 @@ class PrivateTabStateTest {
     private val collector = CoroutineScope(Dispatchers.Main.immediate)
 
     /** The drawer of a phone with [profiles] and one personal app; [before] runs before the view model exists. */
-    private fun drawer(vararg profiles: ProfileSnapshot, before: suspend (DrawerWiring) -> Unit = {}) {
+    private fun drawer(
+        vararg profiles: ProfileSnapshot,
+        password: PasswordCheck = HiddenAppsPassword(context),
+        before: suspend (DrawerWiring) -> Unit = {},
+    ) {
         installFakeApp(context, "com.mail", "Mail")
         wiring = DrawerWiring(context, TestScope(), profiles.toList())
         whileTheMainLooperTurns { before(wiring) }
-        viewModel = wiring.viewModel()
+        viewModel = wiring.viewModel(password)
         collector.launch { viewModel.uiState.collect {} }
         // The stores answer from their own threads: the app list is there once they have.
         await("the app list") { it.apps.isNotEmpty() }
@@ -111,6 +118,196 @@ class PrivateTabStateTest {
     private fun search(text: String): AppDrawerUiState {
         viewModel.onQueryChange(text)
         return await("the answer to '$text'") { it.query == text && !it.searchPending }
+    }
+
+    @Test fun shortRecordDoesNotBlockSearch() {
+        val file = context.noBackupFilesDir.resolve("drawer-password")
+        file.writeBytes(ByteArray(10))
+        val passwords = HiddenAppsPassword(context)
+        drawer(own, password = passwords)
+        await("read attempted") { passwords.state.value.let { it.ready || it.set } }
+        assertThat(passwords.state.value).isEqualTo(PasswordStatus(ready = true))
+        assertThat(file.exists()).isFalse()
+        assertThat(search("mail").apps.map { it.packageName }).contains("com.mail")
+    }
+
+    @Test fun failedReadBlocksSourcesAndRetriesOnOpening() {
+        whileTheMainLooperTurns { HiddenAppsPassword(context).replace("Rose") }
+        val unavailable = object : android.content.ContextWrapper(context) {
+            @Volatile var fail = true
+            override fun getNoBackupFilesDir(): java.io.File {
+                if (fail) throw java.io.IOException()
+                return super.getNoBackupFilesDir()
+            }
+        }
+        val passwords = HiddenAppsPassword(unavailable)
+        drawer(own, password = passwords)
+        await("read attempted") { passwords.state.value.let { it.ready || it.set } }
+        assertThat(passwords.state.value).isEqualTo(PasswordStatus(set = true))
+        viewModel.onQueryChange("Rose")
+        idle(6)
+        assertThat(viewModel.uiState.value.searchPending).isTrue()
+        assertThat(wiring.queries).isEmpty()
+        viewModel.onDrawerClosed()
+        unavailable.fail = false
+        viewModel.onDrawerOpened()
+        await("retry on opening") { passwords.state.value.ready }
+        assertThat(passwords.state.value.set).isTrue()
+        viewModel.onQueryChange("Rose")
+        await("the reveal") { it.showingHidden }
+        assertThat(wiring.queries).isEmpty()
+    }
+
+    private val gate = object : PasswordCheck {
+        override val state = kotlinx.coroutines.flow.MutableStateFlow(PasswordStatus(ready = true, set = true))
+        override suspend fun load() = Unit
+        var hold: CompletableDeferred<Unit>? = null
+        override suspend fun matches(text: String): Boolean {
+            hold?.await()
+            return text == "Rose"
+        }
+    }
+
+    @Test fun aQueryDuringLoadWaitsForTheRecordEvenAcrossStop() {
+        gate.state.value = PasswordStatus()
+        drawer(own, password = gate)
+        viewModel.onQueryChange("Rose")
+        idle(6)
+        assertThat(wiring.queries).isEmpty()
+        assertThat(viewModel.uiState.value.searchPending).isTrue()
+        viewModel.onDrawerStopped()
+        assertThat(viewModel.uiState.value.query).isEqualTo("Rose")
+        gate.state.value = PasswordStatus(ready = true, set = true)
+        await("the reveal") { it.showingHidden }
+        assertThat(wiring.queries).isEmpty()
+    }
+
+    @Test fun previousAnswerStaysWhenCheckEndsFirst() = keepAnswer(checkFirst = true)
+
+    @Test fun previousAnswerStaysWhenDebounceEndsFirst() = keepAnswer(checkFirst = false)
+
+    private fun keepAnswer(checkFirst: Boolean) {
+        installFakeApp(context, "com.maps", "Maps")
+        drawer(own, password = gate)
+        val old = search("ma").apps
+        assertThat(old.map { it.packageName }).containsAtLeast("com.maps", "com.mail")
+        val check = CompletableDeferred<Unit>()
+        gate.hold = check
+        val source = CompletableDeferred<Unit>()
+        wiring.searchGate = source
+        fun stillPending() {
+            val state = viewModel.uiState.value
+            assertThat(state.query).isEqualTo("mai")
+            assertThat(state.searchPending).isTrue()
+            assertThat(state.apps).isEqualTo(old)
+        }
+        try {
+            viewModel.onQueryChange("mai")
+            idle()
+            stillPending()
+            if (!checkFirst) idle(5)
+            stillPending()
+            assertThat(wiring.queries).doesNotContain("mai")
+            check.complete(Unit)
+            idle()
+            stillPending()
+            await("the second search") { "mai" in wiring.queries }
+            stillPending()
+        } finally {
+            check.complete(Unit)
+            source.complete(Unit)
+        }
+        val answered = await("the new answer") { !it.searchPending }
+        assertThat(answered.apps.map { it.packageName }).containsExactly("com.mail")
+        viewModel.onQueryChange("Rose")
+        val shown = await("the reveal") { it.showingHidden }
+        assertThat(shown.query).isEmpty()
+        assertThat(shown.apps).isEmpty()
+        assertThat(wiring.queries).doesNotContain("Rose")
+    }
+
+    @Test fun listingDuringDebounceKeepsThePreviousAnswer() {
+        drawer(own)
+        val old = search("ma").apps
+        assertThat(old).isNotEmpty()
+        viewModel.onQueryChange("mai")
+        installFakeApp(context, "com.maps", "Maps")
+        wiring.reload()
+        // Run posted work without advancing the clock that controls the 200 ms delay.
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (viewModel.uiState.value.listedApps.none { it.packageName == "com.maps" }) {
+            check(System.nanoTime() < deadline) { "Listing did not arrive" }
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val pending = viewModel.uiState.value
+        assertThat(pending.searchPending).isTrue()
+        assertThat(pending.apps).isEqualTo(old)
+    }
+
+    @Test fun privateRowStaysDuringACheckWithoutCallingASource() {
+        drawer(own, space(locked = false), password = gate)
+        await("the Private tab") { DrawerTab.Private in it.tabs }
+        assertThat(search("private s").privateSpaceEntry).isTrue()
+        val check = CompletableDeferred<Unit>()
+        gate.hold = check
+        try {
+            viewModel.onQueryChange("private sp")
+            idle(6)
+            assertThat(wiring.queries).doesNotContain("private sp")
+            assertThat(viewModel.uiState.value.privateSpaceEntry).isTrue()
+        } finally {
+            check.complete(Unit)
+        }
+    }
+
+    @Test fun privateRowStaysWhileTheNextSearchStillOffersIt() {
+        drawer(own, space(locked = false))
+        await("the Private tab") { DrawerTab.Private in it.tabs }
+        assertThat(search("private s").privateSpaceEntry).isTrue()
+        val source = CompletableDeferred<Unit>()
+        wiring.searchGate = source
+        try {
+            viewModel.onQueryChange("private sp")
+            await("search waiting") { "private sp" in wiring.queries }
+            assertThat(viewModel.uiState.value.searchPending).isTrue()
+            assertThat(viewModel.uiState.value.privateSpaceEntry).isTrue()
+            viewModel.onQueryChange("mail")
+            assertThat(viewModel.uiState.value.privateSpaceEntry).isFalse()
+        } finally {
+            source.complete(Unit)
+        }
+    }
+
+    @Test fun onlyClosingWithTextOrARevealChangesTheFieldSession() {
+        drawer(own)
+        val first = viewModel.uiState.value.fieldSession
+        viewModel.onDrawerClosed()
+        assertThat(viewModel.uiState.value.fieldSession).isEqualTo(first)
+        viewModel.onQueryChange("mail")
+        viewModel.onDrawerClosed()
+        assertThat(viewModel.uiState.value.fieldSession).isNotEqualTo(first)
+    }
+
+    @Test fun revealedAppsComeFromTheSharedAlphabeticalListIncludingWorkButNeverPrivate() {
+        aPrivateApp()
+        val workUser = UserHandle.getUserHandleForUid(10 * 100_000)
+        shadowOf(context.getSystemService(UserManager::class.java)).addProfile(0, 10, "Work", 0)
+        installFakeApp(context, "com.agenda", "Agenda", workUser)
+        installFakeApp(context, "com.zulu", "Zulu")
+        val passwords = org.arkikeskus.launcher.data.HiddenAppsPassword(context)
+        whileTheMainLooperTurns { passwords.replace("Rose") }
+        drawer(own, space(locked = false), ProfileSnapshot(10, ProfileKind.Managed, badged = false, paused = false))
+        val apps = await("work app") { it.workApps.isNotEmpty() && it.privateApps.isNotEmpty() }
+        val hide = apps.workApps + apps.privateApps + apps.apps.filter { it.packageName == "com.zulu" }
+        whileTheMainLooperTurns { hide.forEach { wiring.settingsRepository.setAppHidden(it.key, true) } }
+        await("all three hidden") { it.hiddenApps.containsAll(hide.map { app -> app.key }) }
+        viewModel.onQueryChange("Rose")
+        val shown = await("the reveal") { it.showingHidden }
+        assertThat(shown.apps.map { it.packageName }).containsExactly("com.agenda", "com.zulu").inOrder()
+        assertThat(shown.workApps).isEmpty()
+        assertThat(shown.privateResults).isEmpty()
+        assertThat(wiring.queries).isEmpty()
     }
 
     @Test fun aSearchFindsAPrivateAppOnlyWhileTheSpaceIsUnlocked() {

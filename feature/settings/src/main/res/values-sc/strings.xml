@@ -361,4 +361,12 @@
     <string name="settings_clock_widget_date_automatic">Automàticu</string>
     <string name="settings_clock_widget_date_short">Curtzu</string>
     <string name="settings_clock_widget_date_numbers">Numèricu</string>
+    <string name="settings_hidden_password">Crae pro sas aplicatziones cuadas</string>
+    <string name="settings_hidden_password_desc">Iscrie sa crae in su campu de chirca de su calàsciu de sas aplicatziones. Sas aplicatziones cuadas abarrant visìbiles finas a cando serras su calàsciu.</string>
+    <string name="settings_hidden_password_new">Crae noa</string>
+    <string name="settings_hidden_password_repeat">Torra a iscrìere sa crae</string>
+    <string name="settings_hidden_password_remove">Boga sa crae</string>
+    <string name="settings_hidden_password_mismatch">Sas craes non sunt iguales.</string>
+    <string name="settings_hidden_password_short">A su mancu 4 caràteres.</string>
+    <string name="settings_hidden_password_set">Crae impostada</string>
 </resources>

@@ -16,13 +16,19 @@ import javax.inject.Inject
 class SearchAggregator @Inject constructor(
     private val providers: Set<@JvmSuppressWildcards SearchProvider>,
 ) {
-    suspend fun search(query: String): SearchResults {
+    suspend fun search(query: String, includeHidden: Boolean = false): SearchResults {
         val q = query.trim()
         if (q.isBlank()) return SearchResults()
         val all = coroutineScope {
             providers.map { p ->
                 async(Dispatchers.Default) {
-                    runCatching { if (p.isEnabled()) p.query(q) else emptyList() }
+                    runCatching {
+                        when {
+                            !p.isEnabled() -> emptyList()
+                            includeHidden && p is AppSearchProvider -> p.query(q, includeHidden = true)
+                            else -> p.query(q)
+                        }
+                    }
                         .getOrDefault(emptyList())
                 }
             }.awaitAll().flatten()

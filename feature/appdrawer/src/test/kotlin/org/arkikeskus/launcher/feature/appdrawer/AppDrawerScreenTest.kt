@@ -1,6 +1,7 @@
 package org.arkikeskus.launcher.feature.appdrawer
 
 import android.app.Application
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -101,8 +102,17 @@ class DrawerInstallDates {
 
     companion object {
         val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val release = java.util.concurrent.CountDownLatch(1)
+        @Volatile var release = java.util.concurrent.CountDownLatch(1)
     }
+}
+
+@org.robolectric.annotation.Implements(android.content.pm.LauncherApps::class)
+class DrawerListings : org.robolectric.shadows.ShadowLauncherApps() {
+    @Volatile var removed: String? = null
+
+    @org.robolectric.annotation.Implementation
+    override fun getActivityList(packageName: String?, user: android.os.UserHandle): List<android.content.pm.LauncherActivityInfo> =
+        super.getActivityList(packageName, user).filterNot { it.componentName.packageName == removed }
 }
 
 /**
@@ -125,13 +135,36 @@ class AppDrawerScreenTest {
     private val notesApp = "com.notes".also { installFakeApp(context, it, "Notes") }
     private val docsApp = "com.docs".also { installFakeApp(context, it, "Docs") }
     private val wiring by lazy { DrawerWiring(context, testScope, settingsOnDisk = false) }
-    private val viewModel by lazy { wiring.viewModel() }
+    private val gate = object : org.arkikeskus.launcher.data.PasswordCheck {
+        override val state = kotlinx.coroutines.flow.MutableStateFlow(org.arkikeskus.launcher.data.PasswordStatus(ready = true))
+        override suspend fun load() = Unit
+        val checks = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        override suspend fun matches(text: String): Boolean {
+            checks.add(text)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { hold?.await() }
+            return text.trim() == "Rose"
+        }
+        fun change(set: Boolean) {
+            state.value = state.value.copy(set = set, revision = state.value.revision + 1)
+        }
+    }
+    private val viewModel by lazy { wiring.viewModel(gate) }
+    private var cardCompositions = 0
+    private lateinit var host: android.view.View
+
+    @org.junit.Before fun freshDates() {
+        DrawerInstallDates.reads.clear()
+        DrawerInstallDates.release = java.util.concurrent.CountDownLatch(1)
+    }
     private val homeSignals = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
     private val drawerOpen = mutableStateOf(true)
     private val drag = HomeDragController()
     private var dragOuts = 0
 
     @After fun tearDown() {
+        gate.hold?.complete(Unit)
+        DrawerInstallDates.release.countDown()
         wiring.clear(viewModel)
         wiring.close()
     }
@@ -297,6 +330,7 @@ class AppDrawerScreenTest {
     private fun show(height: Dp? = null, homeFocusStops: Boolean = false, fontScale: Float? = null, recordKeyboard: Boolean = false) {
         windowHeight.value = height
         compose.setContent {
+            host = androidx.compose.ui.platform.LocalView.current
             Box(modifier = windowHeight.value?.let { Modifier.height(it) } ?: Modifier) {
             if (homeFocusStops) {
                 Box(Modifier.testTag("home-first").height(24.dp).focusable())
@@ -306,6 +340,7 @@ class AppDrawerScreenTest {
             // thread, the answer comes back on that thread under the rule the tests had then and the screen is then worked on
             // from two threads at once (the home screen's menu test failed so once). Here it asks at once.
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalCardComposition provides { cardCompositions++ },
                 LocalDensity provides (fontScale?.let { Density(LocalDensity.current.density, it) } ?: LocalDensity.current),
                 LocalSoftwareKeyboardController provides (if (recordKeyboard) keyboard else LocalSoftwareKeyboardController.current),
                 org.arkikeskus.launcher.ui.LocalBackgroundDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined,
@@ -422,6 +457,281 @@ class AppDrawerScreenTest {
         viewModel.onQueryChange(query)
         awaitState("the search for '$query' is answered") { it.query == query && !it.searchPending }
         settle()
+    }
+
+    @Test fun passwordOptionsReachTheRealSearchField() {
+        gate.change(true)
+        show()
+        compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG).performClick()
+        compose.runOnIdle {
+            val info = searchEditorInfo()
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).isEqualTo(0)
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT).isEqualTo(0)
+            assertThat(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).isNotEqualTo(0)
+            assertThat(info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING).isNotEqualTo(0)
+        }
+    }
+
+    @Test fun passwordAbsentDoesNotCheckAnyQuery() {
+        showWithMailHidden()
+        search("mail")
+        wiring.reload()
+        settle()
+        assertThat(gate.checks).isEmpty()
+        assertThat(wiring.queries).contains("mail")
+    }
+
+    private fun reveal() {
+        gate.change(true)
+        showWithMailHidden()
+        compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG).performClick().performTextInput("  Rose ")
+        settle()
+        assertThat(viewModel.uiState.value.query).isEmpty()
+        assertThat(viewModel.uiState.value.showingHidden).isTrue()
+        compose.onNodeWithText("Hidden apps").assertIsDisplayed()
+    }
+
+    @Test fun passwordShowsOnlyHiddenAppsThenSearchFindsThemUntilClose() {
+        reveal()
+        assertThat(viewModel.uiState.value.apps.map { it.packageName }).containsExactly(mailApp)
+        assertThat(wiring.queries).isEmpty()
+        search("mail")
+        compose.onNodeWithText(mailApp).assertIsDisplayed()
+        viewModel.onQueryChange("")
+        settle()
+        compose.onNodeWithText("Hidden apps").assertIsDisplayed()
+        drawerOpen.value = false
+        settle()
+        drawerOpen.value = true
+        settle()
+        search("mail")
+        compose.onNodeWithText(mailApp).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordReplacesTheFieldAndKeepsFocus() {
+        gate.change(true)
+        showWithMailHidden()
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        field.performClick().performTextInput("Ros")
+        settle()
+        val original = field.fetchSemanticsNode().id
+        field.performTextInput("e")
+        settle()
+        field.assertIsFocused()
+        assertThat(field.fetchSemanticsNode().id).isNotEqualTo(original)
+        // The text field owns its undo manager. A new node must start with an empty buffer.
+        val text = field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText]
+        assertThat(text.text).isEmpty()
+        assertThat(viewModel.uiState.value.query).isEmpty()
+        assertThat(viewModel.uiState.value.showingHidden).isTrue()
+    }
+
+    @Test fun passwordIsExactAndNoHiddenAppsStillHasAHeader() {
+        gate.change(true)
+        show()
+        search("ROSE")
+        search("myRose")
+        assertThat(wiring.queries).containsAtLeast("ROSE", "myRose")
+        viewModel.onQueryChange("Rose")
+        settle()
+        assertThat(viewModel.uiState.value.apps).isEmpty()
+        compose.onNodeWithText("Hidden apps").assertIsDisplayed()
+        assertThat(wiring.queries).doesNotContain("Rose")
+    }
+
+    @Test fun passwordDragOutKeepsTheTileAndBlocksFocusUntilRelease() {
+        whileTheMainLooperTurns { wiring.settingsRepository.setDrawerKeyboard(true) }
+        reveal()
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        field.assertIsFocused()
+        val tile = compose.onNodeWithText(mailApp)
+        tile.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1500)
+        settle()
+        assertThat(dragOuts).isEqualTo(0)
+        awaitText(appInfo())
+        compose.onNodeWithText(context.getString(R.string.hide_app)).assertDoesNotExist()
+        tile.performTouchInput { repeat(10) { moveBy(Offset(0f, 12f), delayMillis = 16) } }
+        settle()
+        assertThat(dragOuts).isEqualTo(1)
+        field.requestFocus()
+        field.assertIsNotFocused()
+        tile.assertExists().performTouchInput { up() }
+        drawerOpen.value = false
+        settle()
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordAppStartClosesTheDrawer() {
+        reveal()
+        compose.onNodeWithText(mailApp).performTouchInput { click() }
+        settle()
+        assertThat(closeCalls).isEqualTo(1)
+        drawerOpen.value = false
+        settle()
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordEndsOnHomeEvenWithoutAClosingFrame() {
+        reveal()
+        compose.runOnIdle { homeSignals.tryEmit(true) }
+        settle()
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordEndsWhenSearchIsDisabled() {
+        reveal()
+        whileTheMainLooperTurns { wiring.settingsRepository.setShowDrawerSearch(false) }
+        awaitState("search off") { !it.showSearch }
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordEndsOnProfileChange() {
+        reveal()
+        val copy = whileTheMainLooperTurns {
+            (wiring.homeProfiles.create("Copy", copyOf = 1) as HomeProfileRepository.Created.Done).profile.id
+        }
+        whileTheMainLooperTurns { assertThat(wiring.homeProfiles.switchTo(copy)).isTrue() }
+        awaitState("other profile") { it.homeProfileId == copy }
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+        whileTheMainLooperTurns { assertThat(wiring.homeProfiles.switchTo(1)).isTrue() }
+        awaitState("original profile") { it.homeProfileId == 1L }
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+    }
+
+    @Test fun passwordDoesNotRefocusAfterHome() {
+        gate.change(true)
+        show(homeFocusStops = true)
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        field.performTouchInput { click() }
+        field.performTextInput("mail")
+        settle()
+        field.assertIsFocused()
+        val original = field.fetchSemanticsNode().id
+        // The field is still mounted while the drawer starts to close.
+        compose.runOnIdle { homeSignals.tryEmit(true) }
+        settle()
+        assertThat(field.fetchSemanticsNode().id).isNotEqualTo(original)
+        field.assertIsNotFocused()
+    }
+
+    @Test fun passwordLeavesOrdinarySearchAcrossStop() {
+        gate.change(true)
+        show()
+        search("mail")
+        val results = viewModel.uiState.value.apps
+        assertThat(results).isNotEmpty()
+        stopAndResume()
+        assertThat(viewModel.uiState.value.query).isEqualTo("mail")
+        assertThat(viewModel.uiState.value.apps).isEqualTo(results)
+    }
+
+    @Test fun passwordEditorEndsWhenStopped() {
+        reveal()
+        compose.onNodeWithText(mailApp).performTouchInput { longClick() }
+        awaitText(appInfo())
+        compose.onNodeWithText(context.getString(R.string.rename)).performClick()
+        awaitText(editTitle())
+        stopAndResume()
+        compose.onNodeWithText(editTitle()).assertDoesNotExist()
+    }
+
+    @Test fun passwordEndsWhenStopped() {
+        reveal()
+        compose.onNodeWithText(mailApp).performTouchInput { longClick() }
+        awaitText(appInfo())
+        stopAndResume()
+        compose.onNodeWithText("Hidden apps").assertDoesNotExist()
+        compose.onNodeWithText(appInfo()).assertDoesNotExist()
+    }
+
+    private fun stopAndResume() {
+        val owner = checkNotNull(host.findViewTreeLifecycleOwner())
+        val registry = owner.lifecycle as androidx.lifecycle.LifecycleRegistry
+        compose.runOnIdle { registry.currentState = androidx.lifecycle.Lifecycle.State.CREATED }
+        // ON_STOP is synchronous. No active root is registered for an idle wait until we resume.
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+        compose.runOnUiThread { registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        settle()
+    }
+
+    @Test fun passwordCheckOvertakenEvenByTheSameText() {
+        gate.change(true)
+        showWithMailHidden()
+        val first = kotlinx.coroutines.CompletableDeferred<Unit>()
+        gate.hold = first
+        viewModel.onQueryChange("Rose")
+        settle()
+        compose.mainClock.advanceTimeBy(500)
+        settle()
+        assertThat(wiring.queries).isEmpty()
+        assertThat(gate.checks).containsExactly("Rose")
+        viewModel.onQueryChange("mail")
+        settle()
+        viewModel.onQueryChange("Rose")
+        settle()
+        assertThat(gate.checks).hasSize(1)
+        gate.hold = kotlinx.coroutines.CompletableDeferred()
+        first.complete(Unit)
+        settle()
+        assertThat(gate.checks).containsExactly("Rose", "Rose")
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+        gate.hold!!.complete(Unit)
+        settle()
+        assertThat(viewModel.uiState.value.showingHidden).isTrue()
+        wiring.reload()
+        settle()
+        assertThat(wiring.queries).isEmpty()
+    }
+
+    @Test fun passwordEvenASlowMatchNeverReachesASourceOnReload() {
+        gate.change(true)
+        showWithMailHidden()
+        gate.hold = kotlinx.coroutines.CompletableDeferred()
+        viewModel.onQueryChange("Rose")
+        settle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        installFakeApp(context, "com.extra", "Extra")
+        wiring.reload()
+        awaitState("a new listing during verification") { it.listedApps.size == 5 }
+        assertThat(wiring.queries).isEmpty()
+        gate.hold!!.complete(Unit)
+        settle()
+        assertThat(viewModel.uiState.value.showingHidden).isTrue()
+        assertThat(wiring.queries).isEmpty()
+    }
+
+    @Test fun passwordLastQueryWinsAgainstASlowMatch() {
+        gate.change(true)
+        showWithMailHidden()
+        gate.hold = kotlinx.coroutines.CompletableDeferred()
+        viewModel.onQueryChange("Rose")
+        settle()
+        viewModel.onQueryChange("notes")
+        settle()
+        assertThat(gate.checks).containsExactly("Rose")
+        gate.hold!!.complete(Unit)
+        awaitState("latest query wins") { !it.searchPending && it.query == "notes" }
+        assertThat(viewModel.uiState.value.showingHidden).isFalse()
+        assertThat(gate.checks).containsExactly("Rose", "notes").inOrder()
+        assertThat(wiring.queries).containsExactly("notes")
+    }
+
+    @Test fun passwordVersionAndOpeningInvalidateSlowChecks() {
+        gate.change(true)
+        showWithMailHidden()
+        for (end in listOf<() -> Unit>({ viewModel.onDrawerClosed() }, { gate.change(true) }, { gate.change(false) })) {
+            gate.hold = kotlinx.coroutines.CompletableDeferred()
+            viewModel.onQueryChange("Rose")
+            settle()
+            end()
+            gate.hold!!.complete(Unit)
+            settle()
+            assertThat(viewModel.uiState.value.query).isEmpty()
+            assertThat(viewModel.uiState.value.showingHidden).isFalse()
+            assertThat(wiring.queries).isEmpty()
+        }
     }
 
     /** As it always was: a hidden app is hidden from the search too. */
@@ -894,6 +1204,94 @@ class AppDrawerScreenTest {
             .containsExactly(apps[1], item, apps[2]).inOrder()
     }
 
+    @Test fun sameTimeOrdersByNameBeforeKey() {
+        val z = AppItem("a", "A", Process.myUserHandle(), 0, "Z")
+        val a = z.copy(packageName = "z", label = "a")
+        assertThat(newestFirst(listOf(z, a), mapOf(z.badgeKey to 1L, a.badgeKey to 1L))).containsExactly(a, z).inOrder()
+    }
+
+    @Test fun aNegativeTimeTiesZero() {
+        val a = AppItem("a", "A", Process.myUserHandle(), 0, "A")
+        val b = a.copy(packageName = "b", label = "B")
+        assertThat(newestFirst(listOf(b, a), mapOf(a.badgeKey to -1L, b.badgeKey to 0L))).containsExactly(a, b).inOrder()
+    }
+
+    @Test fun datesOfThePreviousProfileAreNeverUsed() {
+        val app = AppItem("a", "A", Process.myUserHandle(), 0, "A")
+        val state = AppDrawerUiState(homeProfileId = 2L, apps = listOf(app), showFrequentApps = true, newestApps = true)
+        assertThat(state.withDates(1L to mapOf(app.badgeKey to 3L)).frequentApps).isEmpty()
+        assertThat(state.withDates(2L to mapOf(app.badgeKey to 3L)).frequentApps).containsExactly(app)
+    }
+
+    @Config(shadows = [DrawerInstallDates::class, DrawerListings::class])
+    @Test fun theCardKeepsOnlyKnownDatesAcrossAListing() {
+        DrawerInstallDates.release.countDown()
+        whileTheMainLooperTurns { wiring.settingsRepository.setAppsCard(true, true) }
+        show()
+        awaitState("first dates") { it.frequentApps.size == 4 }
+        val original = viewModel.uiState.value.frequentApps
+        DrawerInstallDates.release = java.util.concurrent.CountDownLatch(1)
+        DrawerInstallDates.reads.clear()
+        wiring.reload()
+        awaitState("second dates held") { DrawerInstallDates.reads.isNotEmpty() }
+        settle()
+        assertThat(viewModel.uiState.value.frequentApps).isEqualTo(original)
+        val listings = org.robolectric.shadow.api.Shadow.extract<DrawerListings>(
+            context.getSystemService(android.content.pm.LauncherApps::class.java),
+        )
+        listings.removed = notesApp
+        wiring.reload()
+        awaitState("removed") { it.apps.size == 3 }
+        val remaining = original.filterNot { it.packageName == notesApp }
+        assertThat(viewModel.uiState.value.frequentApps).isEqualTo(remaining)
+        awaitState("dates pruned") { wiring.appRepository.installTimes.value?.second?.size == 3 }
+        listings.removed = null
+        installFakeApp(context, "com.added", "Added")
+        wiring.reload()
+        awaitState("added and reinstalled") { it.apps.size == 5 }
+        assertThat(viewModel.uiState.value.frequentApps).isEqualTo(remaining)
+        compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertIsDisplayed()
+        DrawerInstallDates.release.countDown()
+        awaitState("added and reinstalled join") { it.frequentApps.any { app -> app.packageName == "com.added" } }
+        assertThat(viewModel.uiState.value.frequentApps.first().packageName).isEqualTo(notesApp)
+    }
+
+    private fun keyboardHeight(height: Int) {
+        compose.runOnIdle {
+            (host.parent as android.view.View).dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height))
+                .setVisible(android.view.WindowInsets.Type.ime(), true).build())
+        }
+        settle()
+    }
+
+    @Test @Config(qualifiers = "en-w400dp-h800dp")
+    fun aSlidingKeyboardMovesTheFieldOnceWithoutMovingTheTopOrRecomposingTheCard() {
+        whileTheMainLooperTurns {
+            val settings = wiring.settingsRepository
+            settings.setDrawerColumns(3)
+            settings.setDrawerSearchAtBottom(true)
+            settings.setAppsCard(true, true)
+            settings.setTwoAppRows(true)
+        }
+        show()
+        awaitState("two rows") { it.frequentApps.size == 4 }
+        settle()
+        val field = compose.onNodeWithTag(DRAWER_SEARCH_FIELD_TAG)
+        val grid = compose.onNode(androidx.compose.ui.test.hasScrollAction())
+        val bottom = field.fetchSemanticsNode().boundsInRoot.bottom
+        val top = grid.fetchSemanticsNode().boundsInRoot.top
+        val before = cardCompositions
+        assertThat(before).isGreaterThan(0)
+        for (height in listOf(70, 100, 145, 180)) {
+            keyboardHeight(height)
+            assertThat(field.fetchSemanticsNode().boundsInRoot.bottom).isEqualTo(bottom - height)
+            assertThat(grid.fetchSemanticsNode().boundsInRoot.top).isEqualTo(top)
+            assertThat(cardTiles()).hasSize(4)
+        }
+        assertThat(cardCompositions).isEqualTo(before)
+    }
+
     @Test fun mostUsedAlsoFillsTwoRows() {
         whileTheMainLooperTurns {
             wiring.settingsRepository.setDrawerColumns(3)
@@ -1077,6 +1475,11 @@ class AppDrawerScreenTest {
         assertThat(field.boundsInRoot.bottom).isAtMost(window.toFloat())
         assertThat(field.boundsInRoot.top).isAtLeast(0f)
         // The card has no place in this window.
+        compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertIsNotDisplayed()
+    }
+
+    @Test fun paddingAloneIsNotAFrequentCard() {
+        showWithAMostUsedApp(searchAtBottom = true, height = 220.dp)
         compose.onNodeWithTag(DRAWER_FREQUENT_TAG).assertIsNotDisplayed()
     }
 

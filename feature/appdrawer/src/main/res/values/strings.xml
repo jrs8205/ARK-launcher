@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Unpause</string>
     <string name="work_apps_paused_title">Work apps are paused</string>
     <string name="work_apps_paused_body">Work apps can\'t send notifications, use the battery or access your location.</string>
+    <string name="drawer_hidden_apps">Hidden apps</string>
 </resources>

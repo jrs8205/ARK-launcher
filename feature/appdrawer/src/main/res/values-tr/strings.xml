@@ -47,4 +47,5 @@
     <string name="work_apps_unpause">Devam ettir</string>
     <string name="work_apps_paused_title">İş uygulamaları duraklatıldı</string>
     <string name="work_apps_paused_body">İş uygulamaları bildirim gönderemez, pilinizi kullanamaz veya konumunuza erişemez.</string>
+    <string name="drawer_hidden_apps">Gizli uygulamalar</string>
 </resources>
