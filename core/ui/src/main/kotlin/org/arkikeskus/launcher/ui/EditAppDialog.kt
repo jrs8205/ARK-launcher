@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.ui.component.AppIcon
@@ -72,6 +73,8 @@ fun EditAppDialog(
     }
     AlertDialog(
         onDismissRequest = { leave(app.customIcon) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = 24.dp),
         title = { Text(stringResource(R.string.edit_title)) },
         text = {
             // Scrollable: with both swipe rows the content is taller than a small screen's dialog.
@@ -108,7 +111,7 @@ fun EditAppDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(name.takeIf { it.trim() != app.label }, icon)
+                onSave(name.takeIf { it.trim() != app.label.trim() }, icon)
                 leave(icon)
             }) { Text(stringResource(R.string.rename_save)) }
         },

@@ -107,7 +107,7 @@ fun EditIconDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(name.takeIf { it.trim() != label }, picked)
+                onSave(name.takeIf { it.trim() != label.trim() }, picked)
                 leave(picked)
             }) { Text(stringResource(R.string.rename_save)) }
         },

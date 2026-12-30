@@ -133,6 +133,28 @@ class EditAppDialogTest {
         assertThat(choices.discarded).isEmpty()
     }
 
+    @Test fun trailingSpaceDoesNotPinThePublishersName() {
+        show(app.copy(label = "Chrome "))
+        pickFromGallery()
+        compose.onNodeWithText(text(R.string.rename_save)).performClick()
+        assertThat(saved).containsExactly(null to CustomIcon.FromFile("imported.png"))
+    }
+
+    private fun checkEditor() {
+        show()
+        val title = compose.onNodeWithText(text(R.string.edit_title)).fetchSemanticsNode()
+        // 24 dp outside and 24 dp inside the dialog.
+        assertThat(title.boundsInRoot.left).isWithin(1f).of(48f * res.displayMetrics.density)
+        compose.onNodeWithText("Chrome").performTextReplacement("Browser")
+        compose.onNodeWithText(text(R.string.rename_save)).performClick()
+        assertThat(saved).containsExactly("Browser" to null)
+    }
+
+    @Test fun editorMargins() = checkEditor()
+    @Test @Config(qualifiers = "en-w360dp-h720dp") fun editorAt360() = checkEditor()
+    @Test @Config(qualifiers = "en-w400dp-h720dp") fun editorAt400() = checkEditor()
+    @Test @Config(qualifiers = "en-w411dp-h720dp") fun editorAt411() = checkEditor()
+
     @Test fun savingKeepsTheNameAndAPackIconPicked() {
         show()
 

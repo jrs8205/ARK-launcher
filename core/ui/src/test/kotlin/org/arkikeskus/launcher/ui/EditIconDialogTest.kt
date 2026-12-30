@@ -38,10 +38,10 @@ class EditIconDialogTest {
     private var resets = 0
     private var dismissed = 0
 
-    private fun show(icon: CustomIcon?) {
+    private fun show(icon: CustomIcon?, publisher: String = "GitHub") {
         compose.setContent {
             EditIconDialog(
-                label = "GitHub",
+                label = publisher,
                 icon = icon,
                 original = { size -> Box(Modifier.size(size).testTag("original")) },
                 onSave = { label, icon -> name = label; saved += icon },
@@ -68,8 +68,16 @@ class EditIconDialogTest {
 
         compose.onNodeWithText(res.getString(R.string.rename_save)).performClick()
 
+        assertThat(name).isNull()
         assertThat(saved).containsExactly(picked)
         assertThat(dismissed).isEqualTo(1)
+    }
+
+    @Test fun trailingSpaceDoesNotPinThePublishersName() {
+        show(picked, "GitHub ")
+        compose.onNodeWithText(res.getString(R.string.rename_save)).performClick()
+        assertThat(name).isNull()
+        assertThat(saved).containsExactly(picked)
     }
 
     @Test fun resetAsksForThePinnedIconBackAndCloses() {
