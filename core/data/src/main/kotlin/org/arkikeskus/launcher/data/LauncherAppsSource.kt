@@ -25,7 +25,8 @@ import coil3.ImageLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -310,13 +311,22 @@ class LauncherAppsSource @Inject constructor(
         // newest scan is emitted last; conflation coalesces the burst into one rescan.
         val reloads = Channel<Unit>(Channel.CONFLATED)
         fun reload() {
-            installListing.value = ListingSnapshot()
+            dateReader.value?.invalidate()
             reloads.trySend(Unit)
         }
         launch(Dispatchers.IO) {
-            for (unused in reloads) scanApps(installListing.value) { trySend(it) }
+            for (unused in reloads) {
+                val reader = dateReader.value
+                val generation = reader?.listing?.value
+                scanApps(send = { trySend(it) }) { scanned ->
+                    if (reader != null && generation != null && reader === dateReader.value) {
+                        reader.listed(generation, scanned)
+                    }
+                }
+            }
         }
         launch { reloadSignals.collect { reload() } }
+        launch { dateReader.collect { if (it != null) reload() } }
 
         fun packageEvent(vararg packageNames: String, iconsMayHaveChanged: Boolean = false) {
             packageNames.forEach { packageEventPool.add(it) }
@@ -420,33 +430,59 @@ class LauncherAppsSource @Inject constructor(
         }
     }
 
-    // A package event invalidates a slow reading immediately, even during the scan itself.
+    // The repository shares one date reader for the active profile. End its cache with that
+    // subscription. Prune on the scanning thread even when an old package call is still blocked.
     private class ListingSnapshot(val activities: List<Scanned>? = null)
-    private val installListing = MutableStateFlow(ListingSnapshot())
+    private class DateReader {
+        val listing = MutableStateFlow(ListingSnapshot())
+        val dates = MutableStateFlow<Map<String, Long>?>(null)
 
-    /** Only collected for the newest-apps card. Reuse the general listing, never the private one.
-     * firstInstallTime is a package-manager call, so do it once per package and user off the UI thread. */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    internal val installTimes: Flow<Map<String, Long>?> = installListing.transformLatest { snapshot ->
-        emit(null)
-        val activities = snapshot.activities ?: return@transformLatest
-        val dates = withContext(Dispatchers.IO) {
-            val result = mutableMapOf<String, Long>()
-            for (activity in activities) {
-                currentCoroutineContext().ensureActive()
-                if (installListing.value !== snapshot) break
-                result.getOrPut("${activity.packageName}/${activity.serial}") {
-                    runCatching { activity.info.firstInstallTime }.getOrDefault(0L)
+        @Synchronized fun invalidate() { listing.value = ListingSnapshot() }
+
+        @Synchronized fun listed(started: ListingSnapshot, apps: List<Scanned>) {
+            val keys = apps.mapTo(HashSet()) { it.packageKey }
+            dates.value = dates.value?.filterKeys { it in keys }
+            // Even a scan overtaken during label lookup is displayed, so its removals
+            // must take effect. Only the current scan can start a new reading.
+            if (listing.value === started) listing.value = ListingSnapshot(apps)
+        }
+
+        suspend fun read() {
+            listing.collectLatest { snapshot ->
+                val activities = snapshot.activities ?: return@collectLatest
+                val result = mutableMapOf<String, Long>()
+                for (activity in activities) {
+                    currentCoroutineContext().ensureActive()
+                    if (listing.value !== snapshot) return@collectLatest
+                    result.getOrPut(activity.packageKey) {
+                        runCatching { activity.info.firstInstallTime }.getOrDefault(0L)
+                    }
+                }
+                synchronized(this) {
+                    if (listing.value === snapshot) dates.value = result
                 }
             }
-            result
         }
-        if (installListing.value === snapshot) emit(dates)
+    }
+
+    private val dateReader = MutableStateFlow<DateReader?>(null)
+    internal val retainsInstallListing get() = dateReader.value?.listing?.value?.activities != null
+
+    internal val installTimes: Flow<Map<String, Long>?> = channelFlow {
+        val reader = DateReader()
+        dateReader.value = reader
+        try {
+            launch(Dispatchers.IO) { reader.read() }
+            reader.dates.collect { send(it) }
+        } finally {
+            dateReader.compareAndSet(reader, null)
+        }
     }
 
     /** A launcher activity of one profile, as a scan listed it. */
     private class Scanned(val info: LauncherActivityInfo, val user: UserHandle, val serial: Long) {
         val packageName: String = info.componentName.packageName
+        val packageKey = "$packageName/$serial"
         val key = "$packageName/${info.componentName.className}/$serial"
     }
 
@@ -459,7 +495,7 @@ class LauncherAppsSource @Inject constructor(
      * turned out to have changed. See [AppLabelCache] for why: reading a label opens the package's
      * resources, and the home rows wait for this list.
      */
-    private suspend fun scanApps(started: ListingSnapshot, send: (List<AppItem>) -> Unit) {
+    private suspend fun scanApps(send: (List<AppItem>) -> Unit, listed: (List<Scanned>) -> Unit) {
         labelCache.prepare(context.resources.configuration.locales.toLanguageTags())
         // BEFORE the listing: the activities listed are snapshots, so a package event after this point
         // makes any label read from them suspect (AppLabelCache.Reading).
@@ -514,14 +550,13 @@ class LauncherAppsSource @Inject constructor(
         // drops it (AppLabelCache.Reading), and the rescan the event queues reads the label again.
         fun read(s: Scanned) = AppLabelCache.Reading(readLabel(s.info), generations[s.packageName] ?: 0)
         val shown = HashMap<String, String>()
+        listed(scanned)
         send(toItems { s ->
             val label = labelCache.label(s.key) ?: read(s).also { labelCache.put(s.key, it.label, it.generation) }.label
             shown[s.key] = label
             label
         })
 
-        // The home screen can already use the first list. A later label correction reuses its dates.
-        installListing.compareAndSet(started, ListingSnapshot(scanned))
         labelCache.retain(scanned.mapTo(HashSet()) { it.key })
         val unverified = labelCache.unverified()
         if (unverified.isNotEmpty()) {

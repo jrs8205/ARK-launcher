@@ -31,7 +31,7 @@ import javax.inject.Provider
 class HeldInstallTime {
     @org.robolectric.annotation.Implementation
     fun getFirstInstallTime(): Long {
-        if (reading.getAndIncrement() == 0) {
+        if (reading.getAndIncrement() == holdAt) {
             began.countDown()
             release.await(10, java.util.concurrent.TimeUnit.SECONDS)
             return 1L
@@ -40,9 +40,16 @@ class HeldInstallTime {
     }
 
     companion object {
+        var holdAt = 0
         val reading = java.util.concurrent.atomic.AtomicInteger()
-        val began = java.util.concurrent.CountDownLatch(1)
-        val release = java.util.concurrent.CountDownLatch(1)
+        var began = java.util.concurrent.CountDownLatch(1)
+        var release = java.util.concurrent.CountDownLatch(1)
+        fun reset() {
+            holdAt = 0
+            reading.set(0)
+            began = java.util.concurrent.CountDownLatch(1)
+            release = java.util.concurrent.CountDownLatch(1)
+        }
     }
 }
 
@@ -64,8 +71,10 @@ class LauncherAppsSourcePrivateSplitTest {
     private val store = InMemoryAppLabelStore()
     private val emissions = MutableStateFlow<List<List<AppItem>>>(emptyList())
     private lateinit var source: LauncherAppsSource
+    private lateinit var profiles: FakeProfileSystem
 
     @Before fun twoUsersEachWithAnApp() {
+        HeldInstallTime.reset()
         val users = shadowOf(context.getSystemService(UserManager::class.java))
         users.addUser(0, "Owner", 0)
         users.addProfile(0, 10, "Second", 0)
@@ -75,7 +84,7 @@ class LauncherAppsSourcePrivateSplitTest {
 
     /** One scan with the second profile as [profile] says, to its end (the label cache's write). */
     private suspend fun TestScope.scan(profile: ProfileSnapshot?) {
-        val profiles = FakeProfileSystem(listOfNotNull(own, profile))
+        profiles = FakeProfileSystem(listOfNotNull(own, profile))
         source = LauncherAppsSource(
             context, IconPackRepository(context), Provider<ImageLoader> { error("unused") }, AppLabelCache(store), profiles,
         )
@@ -119,13 +128,56 @@ class LauncherAppsSourcePrivateSplitTest {
         val first = backgroundScope.async(Dispatchers.Default) { source.installTimes.first { it != null } }
         try {
             assertThat(HeldInstallTime.began.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+            val before = emissions.value.size
             reloads.emit(Unit)
-            withContext(Dispatchers.Default) { withTimeout(10_000) { emissions.first { it.size > 1 } } }
+            withContext(Dispatchers.Default) { withTimeout(10_000) { emissions.first { it.size > before } } }
         } finally {
             HeldInstallTime.release.countDown()
         }
         val answer = withContext(Dispatchers.Default) { withTimeout(10_000) { first.await() } }
         assertThat(answer).containsEntry("com.mail/0", 2L)
+    }
+
+    @Config(shadows = [HeldInstallTime::class])
+    @Test fun datesSurviveReloadButNotAnAbsenceEvenBeforeAReinstall() = runTest {
+        scan(second(ProfileKind.Managed))
+        HeldInstallTime.holdAt = 2
+        val dates = MutableStateFlow<Map<String, Long>?>(null)
+        val reader = backgroundScope.launch(Dispatchers.Default) { source.installTimes.collect { dates.value = it } }
+        suspend fun awaitScan(condition: () -> Boolean) = withContext(Dispatchers.Default) {
+            withTimeout(10_000) { while (!condition()) kotlinx.coroutines.delay(10) }
+        }
+        try {
+            awaitScan { dates.value?.size == 2 }
+            val first = dates.value
+            reloads.emit(Unit)
+            assertThat(HeldInstallTime.began.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+            assertThat(dates.value).isEqualTo(first)
+            profiles.profiles = listOf(own)
+            reloads.emit(Unit)
+            awaitScan { shared().size == 1 && dates.value?.size == 1 }
+            profiles.profiles = listOf(own, second(ProfileKind.Managed))
+            installFakeApp(context, "com.new", "New")
+            reloads.emit(Unit)
+            awaitScan { shared().size == 3 }
+            assertThat(dates.value!!.keys).containsExactly("com.mail/0")
+        } finally {
+            HeldInstallTime.release.countDown()
+        }
+        awaitScan { dates.value?.size == 3 }
+        assertThat(dates.value!!.values).containsExactly(2L, 2L, 2L)
+        reader.cancel()
+    }
+
+    @Config(shadows = [HeldInstallTime::class])
+    @Test fun datesAreListedOnDemandAndReleasedWithTheirReader() = runTest {
+        scan(second(ProfileKind.Private))
+        assertThat(source.retainsInstallListing).isFalse()
+        assertThat(HeldInstallTime.reading.get()).isEqualTo(0)
+        HeldInstallTime.release.countDown()
+        withContext(Dispatchers.Default) { withTimeout(10_000) { source.installTimes.first { it != null } } }
+        assertThat(emissions.value.size).isGreaterThan(1)
+        assertThat(source.retainsInstallListing).isFalse()
     }
 
     @Test fun aLockedPrivateSpaceHasNoList() = runTest {
