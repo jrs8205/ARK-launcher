@@ -1,0 +1,11 @@
+New
+- A password that shows the hidden apps when typed in the app drawer's search field.
+- The keyboard can open with the app drawer.
+- Apps card: most used or newly installed apps, one or two rows.
+- A pinned shortcut can have a name of its own.
+- Folder icons follow the icon shape.
+
+Fixed
+- Pinned shortcuts stay visible while another launcher is the default.
+- The bottom search field stays above the keyboard.
+- ARK-Launcher shows in recent apps when it is not the default.
