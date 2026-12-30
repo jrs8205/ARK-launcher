@@ -312,15 +312,63 @@ class HomeShortcutCopiesTest {
         assertThat(start().pages()).isEmpty()
     }
 
-    @Test fun onlyDeletingTheLastHomeProfileWithTheRowRemovesTheCopy() {
+    private fun profileWithTheLastCopy(): Long {
         val tile = live()
         val copied = whileTheMainLooperTurns {
             wiring.homeProfiles.create("Work", 1) as HomeProfileRepository.Created.Done
         }
         whileTheMainLooperTurns { current!!.removeShortcut(tile.rowId, 1).join() }
         assertThat(files()).hasSize(1)
-        whileTheMainLooperTurns { wiring.homeProfiles.delete(copied.profile.id) }
+        return copied.profile.id
+    }
+
+    @Test fun onlyDeletingTheLastHomeProfileWithTheRowRemovesTheCopy() {
+        val last = profileWithTheLastCopy()
+        val result = whileTheMainLooperTurns { wiring.homeProfiles.delete(last) }
+        assertThat(result).isEqualTo(HomeProfileRepository.Deleted.Done)
         assertThat(files()).isEmpty()
+    }
+
+    @Implements(android.graphics.BitmapFactory::class)
+    class HeldDecode {
+        companion object {
+            @Volatile var onDecode: (() -> Unit)? = null
+
+            @JvmStatic @Implementation
+            fun decodeByteArray(
+                bytes: ByteArray, offset: Int, length: Int, options: android.graphics.BitmapFactory.Options,
+            ): android.graphics.Bitmap? {
+                if (options.inJustDecodeBounds) onDecode?.invoke()
+                return null
+            }
+        }
+    }
+
+    @Test @Config(shadows = [HeldDecode::class])
+    fun deletingTheLastProfileDuringDecodeLeavesNoCopy() {
+        val last = profileWithTheLastCopy()
+        val decoding = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        whileTheMainLooperTurns("profile removal during picture decoding") {
+            coroutineScope {
+                HeldDecode.onDecode = {
+                    decoding.complete(Unit)
+                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue()
+                }
+                val reader = launch(kotlinx.coroutines.Dispatchers.IO) { wiring.homeLayoutRepository.shortcutCopy(page) }
+                try {
+                    decoding.await()
+                    assertThat(wiring.homeProfiles.delete(last)).isEqualTo(HomeProfileRepository.Deleted.Done)
+                    assertThat(wiring.dao.validShortcutRows()).isEmpty()
+                    assertThat(files()).isEmpty()
+                } finally {
+                    release.countDown()
+                    HeldDecode.onDecode = null
+                }
+                reader.join()
+                assertThat(files()).isEmpty()
+            }
+        }
     }
 
     @Test fun aPausedWorkShortcutFollowsItsPublishersVisibilityButAPrivateOneNeverShows() {

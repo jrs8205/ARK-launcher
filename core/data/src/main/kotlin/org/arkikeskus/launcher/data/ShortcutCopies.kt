@@ -33,25 +33,28 @@ class ShortcutCopies(private val context: Context) {
     // otherwise decode successfully as a partially blank bitmap.
     fun read(row: HomeItemEntity): Copy? = try {
         val file = File(directory, name(row))
-        val length = file.length()
-        if (length !in 33L..MAX_BYTES) null else file.inputStream().use { stream ->
-            val bytes = ByteArray(length.toInt() - 32)
-            val checksum = ByteArray(32)
-            DataInputStream(stream).apply {
-                readFully(bytes)
-                readFully(checksum)
+        val checksum = ByteArray(32)
+        val bytes = synchronized(fileAccess) {
+            val length = file.length()
+            if (length !in 33L..MAX_BYTES) return null
+            val contents = ByteArray(length.toInt() - checksum.size)
+            DataInputStream(file.inputStream()).use { stream ->
+                stream.readFully(contents)
+                stream.readFully(checksum)
+                if (stream.read() != -1) return null
             }
-            if (stream.read() != -1 || !digest(bytes).contentEquals(checksum)) return null
-            val data = DataInputStream(ByteArrayInputStream(bytes))
-            val label = data.readUTF()
-            val count = data.readInt()
-            if (count <= 0 || count != data.available()) return null
-            val offset = bytes.size - count
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, offset, count, bounds)
-            if (bounds.outWidth != SIDE || bounds.outHeight != SIDE) return null
-            BitmapFactory.decodeByteArray(bytes, offset, count)?.let { Copy(label, it) }
+            contents
         }
+        if (!digest(bytes).contentEquals(checksum)) return null
+        val data = DataInputStream(ByteArrayInputStream(bytes))
+        val label = data.readUTF()
+        val count = data.readInt()
+        if (count <= 0 || count != data.available()) return null
+        val offset = bytes.size - count
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, offset, count, bounds)
+        if (bounds.outWidth != SIDE || bounds.outHeight != SIDE) return null
+        BitmapFactory.decodeByteArray(bytes, offset, count)?.let { Copy(label, it) }
     } catch (_: Exception) {
         null
     }
@@ -107,7 +110,7 @@ class ShortcutCopies(private val context: Context) {
             val keep = dao.validShortcutRows().filter {
                 allowed.getOrPut(it.userSerial) { resolver.mayKeepShortcut(it.userSerial) != false }
             }.mapTo(HashSet(), ::name)
-            for (file in files) if (file.name !in keep) file.delete()
+            for (file in files) if (file.name !in keep) synchronized(fileAccess) { file.delete() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -116,6 +119,9 @@ class ShortcutCopies(private val context: Context) {
     }
 
     private companion object {
+        // An open stream can prevent deletion. Restore and home share the directory across instances.
+        // Hold this only for file access, never for a database query or picture decoding.
+        val fileAccess = Any()
         const val SIDE = 168
         const val MAX_BYTES = 256L * 1024
     }
