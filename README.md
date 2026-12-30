@@ -71,9 +71,10 @@ Obtainium watches the Releases page and updates the launcher for you.
 Questions, ideas, and general chat are all welcome in
 [**GitHub Discussions**](https://github.com/jrs8205/ARK-launcher/discussions) or the
 [**r/ArkLauncher**](https://www.reddit.com/r/ArkLauncher/) community — in English or Finnish; release
-news goes out on the [**Telegram channel**](https://t.me/ARKLauncherUpdates).
+news goes out on the [**Telegram channel**](https://t.me/ARKLauncherUpdates) and on
+[**Instagram**](https://www.instagram.com/jrs8205_developer/).
 Found a bug? Please [open an issue](https://github.com/jrs8205/ARK-launcher/issues) instead.
-Discussions, the channel and Reddit are also linked in the app: **Settings ▸ About and feedback**.
+Discussions, the channel, Reddit and Instagram are also linked in the app: **Settings ▸ About and feedback**.
 
 ## Features
 
@@ -96,10 +97,14 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   - common **system settings** pages (type "wifi", "battery", …),
   - **contacts** (opt-in; gated by a setting + the `READ_CONTACTS` permission),
   - a **calculator / unit converter** (type `12*7` or `100 cm to in`).
-  - plus an optional **most-used apps** row. With **Count apps opened elsewhere** (off by default; needs
-    Android's usage access) an app opened from a notification, a widget or another app counts too.
-  - The search field and the most used apps can sit **at the bottom**, within reach of the thumb, and the
-    search can **find hidden apps** by name when you ask it to. The drawer can **vibrate** as it opens.
+  - plus an optional **apps card**: the **most used** or the **newly installed** apps, in one or two rows.
+    With **Count apps opened elsewhere** (off by default; needs Android's usage access) an app opened
+    from a notification, a widget or another app counts too.
+  - The search field and the apps card can sit **at the bottom**, within reach of the thumb, and the
+    search can **find hidden apps** by name when you ask it to. The drawer can **vibrate** as it opens,
+    and the **keyboard can open with it**, ready for typing.
+  - A **password for hidden apps** (off until you set one): typed into the search field it shows the
+    hidden apps until the drawer closes. It keeps them from a glance; it is not a lock.
 - **Home-screen widgets** — browse large previews, tap Add or drag a preview onto the home screen.
   Long-press and continue dragging to move a widget; hold at a screen edge to change pages.
   Resize handles show the footprint and respect the widget's size limits; compatible widgets can
@@ -110,11 +115,13 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   card in both places, with as many rows as fit; a home screen folder can open in the middle of the screen
   instead. On the home screen a pencil opens its editor, in the drawer a hold on the folder does. A drawer
   folder can be dragged to the home screen, where a copy of it is made. The apps of a folder can be sorted
-  A–Z in its editor, on the home screen and in the drawer.
+  A–Z in its editor, on the home screen and in the drawer, and its **Add apps** list can hide the apps
+  that are already on the home screen or in a folder.
 - **Pinned shortcuts in the dock and in folders**: a web page pinned from the browser, a chat or any other
   pinned shortcut can be dragged into the dock as a tile of its own, into a folder on the home screen or in
   the dock, or onto another icon to make one. It starts from where it is, can be reordered and dragged
-  out again; a hold on it offers its own icon, and inside a folder also **Remove from folder**.
+  out again; a hold on it offers its own icon and a name of its own, and inside a folder also
+  **Remove from folder**.
 - **Notification dots / badges** (via a notification-listener service; dot or Nova-style count).
 - **People widget**: messages, missed calls and mail grouped by person as tiles, with optional
   batch delivery that holds others' messages in the launcher's widgets, badges and status bar until
@@ -126,7 +133,8 @@ Discussions, the channel and Reddit are also linked in the app: **Settings ▸ A
   **[icon packs](https://github.com/jrs8205/ARK-launcher/wiki/Icon-Packs)**.
 - **Icon shapes**: circle, squircle, rounded square, square, teardrop, hexagon, octagon or flower for
   every app icon, or the phone's own shape. An old icon that has no layers of its own is enlarged to
-  fill the shape (a free-form logo stands on a plate of it); an icon pack's icons keep theirs.
+  fill the shape (a free-form logo stands on a plate of it); an icon pack's icons keep theirs. Folder
+  icons take the chosen shape too, on the home screen, in the dock and in the app drawer.
 - Optional **themed status bar** with the clock, status indicators and notification icons.
 - **Configurable gestures:** swipe up → app drawer, swipe down → notifications, a configurable
   **left-edge swipe** that launches an app of your choice, an opt-in **swipe up on a home folder**
