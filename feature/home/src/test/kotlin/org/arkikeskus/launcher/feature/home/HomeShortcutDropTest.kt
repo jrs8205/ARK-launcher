@@ -3,10 +3,15 @@ package org.arkikeskus.launcher.feature.home
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Insets
 import android.os.Process
+import android.view.ViewGroup
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +21,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -24,6 +32,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,7 +40,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import org.arkikeskus.launcher.model.CustomIcon
+import org.arkikeskus.launcher.model.IconShape
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.DOCK
 import org.arkikeskus.launcher.data.local.HomeItemEntity.Companion.HOME
@@ -61,19 +73,21 @@ class HomeShortcutDropTest {
     private val appId = mutableLongStateOf(11)
     private val ticks = mutableListOf<HapticFeedbackType>()
 
+    private var windowReads = 0
     private var drawerDrags = 0
     private var settingsOpened = 0
     private val signals = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
 
     private fun show(disabled: Boolean = false, dockPage: Boolean = false, dockFolder: Boolean = false,
         own: Boolean = false, locked: Boolean = false, columns: Int = 4, duplicate: Boolean = false,
-        unresolvedFirst: Boolean = false) {
+        unresolvedFirst: Boolean = false, centered: Boolean = false, icon: CustomIcon? = null,
+        shape: IconShape = IconShape.SYSTEM) {
         // Start the collectors before seeding the test layout.
         vm
         val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.MAGENTA)
         val page = PlacedShortcut(12, "browser", "grid", 0, "Page", bitmap.asImageBitmap(), true, null, 0, 3, 1)
-        val child = page.copy(rowId = 14, shortcutId = if (duplicate) (if (dockPage) "dock" else "grid") else "card", label = "Bookmark", enabled = !disabled, disabledMessage = "Page paused")
+        val child = page.copy(customIcon = icon, rowId = 14, shortcutId = if (duplicate) (if (dockPage) "dock" else "grid") else "card", label = "Bookmark", enabled = !disabled, disabledMessage = "Page paused")
         val app = AppItem(if (own) context.packageName else "maps", "Main", Process.myUserHandle(), 0, "Maps")
         val folder = PlacedFolder(13, "Folder", listOf(FolderChild.Shortcut(child), FolderChild.App(16, app)), 0, 0, 3)
         val camera = app.copy(packageName = if (own) context.packageName else "camera", label = "Camera")
@@ -81,6 +95,7 @@ class HomeShortcutDropTest {
         val folderSlot = if (dockPage) 2 else 1
         val row = HomeItemEntity(page = 0, cellX = 0, cellY = 0)
         whileTheMainLooperTurns {
+            if (icon != null) wiring.settingsRepository.setShortcutIcon(child.iconKey, icon)
             wiring.dao.insert(row.copy(id = 11, packageName = "maps", className = "Main", cellY = 1))
             wiring.dao.insert(row.copy(id = 12, packageName = "browser", shortcutId = "grid", cellX = 3, cellY = 1))
             wiring.dao.insert(row.copy(id = 13, folderName = "Folder", containerId = if (dockFolder) DOCK else HOME, cellX = if (dockFolder) folderSlot else 0, cellY = if (dockFolder) 0 else 3))
@@ -97,13 +112,21 @@ class HomeShortcutDropTest {
         compose.setContent {
             val state = HomeUiState(
                 homeProfileId = 1, loaded = true,
+                apps = listOf(app, camera, app.copy(packageName = "radio", label = "Radio")),
+                placedKeys = setOf(app.key, camera.key),
                 entries = listOf(PlacedApp(app, 0, 0, 1, appId.longValue), page) + listOfNotNull(folder.takeUnless { dockFolder }),
                 dockEntries = listOfNotNull(DockApp(15, camera), DockShortcut(dockChild).takeIf { dockPage },
                     DockFolder(folder.copy(page = DOCK_PAGE, cellX = folderSlot, cellY = 0)).takeIf { dockFolder }),
                 settings = LauncherSettings(defaultReminderDismissed = true, dockBackgroundOpacity = 1f,
-                    showDockLabels = true, desktopLocked = locked, dockColumns = columns, folderIconScale = 0.6f, centerHomeFolders = false),
+                    showDockLabels = true, desktopLocked = locked, dockColumns = columns, folderIconScale = 0.6f, centerHomeFolders = centered, iconShape = shape),
             )
-            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+            val window = LocalWindowInfo.current
+            val observed = androidx.compose.runtime.remember(window) {
+                object : WindowInfo by window {
+                    override val containerSize get() = window.containerSize.also { windowReads++ }
+                }
+            }
+            CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalWindowInfo provides observed) {
                 Box(Modifier.padding(start = 14.dp, top = 27.dp)) {
                     if (present.value) HomeScreen(state, viewModel = vm, chargeGlow = glow, dragController = drag,
                         onDrawerDrag = { drawerDrags++ }, homeSignals = signals, onOpenDrawer = {}, onOpenSettings = { settingsOpened++ }, onManageProfiles = {})
@@ -297,6 +320,125 @@ class HomeShortcutDropTest {
         release()
         compose.onNodeWithText("Edit").performClick()
         compose.onNodeWithContentDescription("Change icon").assertExists()
+    }
+
+    private fun editFolder() {
+        openFolder()
+        compose.onNodeWithContentDescription("Edit folder").performClick()
+    }
+
+    @Test @Config(qualifiers = "en")
+    fun homePassesThePlacedKeysToTheFolder() {
+        show()
+        editFolder()
+        compose.onNodeWithText("Add apps").performClick()
+        // The dock label is still in the tree behind the dialog.
+        val before = compose.onAllNodesWithText("Camera").fetchSemanticsNodes().size
+        compose.onNodeWithText("Hide apps already placed").performClick()
+        assertThat(compose.onAllNodesWithText("Camera").fetchSemanticsNodes()).hasSize(before - 1)
+        compose.onNodeWithText("Radio").assertExists()
+    }
+
+    private fun editBookmark() {
+        hold("Bookmark")
+        release()
+        compose.onNodeWithText("Edit").performClick()
+    }
+
+    @Test fun saveTheNameThroughHome() {
+        show()
+        openFolder()
+        editBookmark()
+        compose.onAllNodesWithText("Bookmark").onLast().performTextReplacement("Guide")
+        compose.onNodeWithText("Save").performClick()
+        val stored = whileTheMainLooperTurns("the saved shortcut name") {
+            wiring.settingsRepository.shortcutLabels.first { "Guide" in it.values }
+        }
+        assertThat(stored.values).containsExactly("Guide")
+    }
+
+    @Test fun resetTheNameAndTheIconThroughHome() {
+        val icon = CustomIcon.FromPack("pack", "site")
+        show(icon = icon)
+        val repo = wiring.settingsRepository
+        whileTheMainLooperTurns {
+            val key = repo.shortcutIcons.first().keys.single()
+            repo.editShortcut(key, icon, "Bookmark", true)
+            assertThat(repo.shortcutLabels.first()[key]).isEqualTo("Bookmark")
+        }
+        openFolder()
+        editBookmark()
+        compose.onNodeWithText("Reset to default").performClick()
+        compose.waitForIdle()
+        whileTheMainLooperTurns {
+            assertThat(repo.shortcutIcons.first()).isEmpty()
+            assertThat(repo.shortcutLabels.first()).isEmpty()
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun squareFolderEditorHasSquareBacking() {
+        show(shape = IconShape.SQUARE)
+        editFolder()
+        val pixels = compose.onNodeWithContentDescription("Change icon").captureToImage().toPixelMap()
+        assertThat(pixels[5, 5]).isEqualTo(pixels[24, 5])
+        assertThat(pixels[5, 5]).isNotEqualTo(pixels[2, 2])
+    }
+
+    @Test fun keyboardSlideDoesNotRecomposeTheAnchoredEditor() {
+        show(dockFolder = true)
+        val before = windowReads
+        editFolder()
+        showKeyboard(10)
+        compose.waitForIdle()
+        // The card reads the window size in composition to set its width.
+        val opened = windowReads
+        assertThat(opened).isGreaterThan(before)
+        for (height in listOf(20, 30, 40)) {
+            showKeyboard(height)
+            compose.waitForIdle()
+        }
+        assertThat(windowReads).isEqualTo(opened)
+    }
+
+    @Test fun bottomFolderKeepsNameAboveKeyboard() = checkName(false, false)
+    @Test fun dockFolderKeepsNameAboveKeyboard() = checkName(true, false)
+    @Test fun centeredFolderKeepsNameAboveKeyboard() = checkName(false, true)
+
+    @Test fun widgetPickerKeepsSearchAndReservesTheKeyboardOnce() {
+        val widgetDrag = WidgetDragController(drag)
+        compose.setContent { WidgetPickerScreen(widgetDrag, 4, 6, { _, _, _ -> }, {}) }
+        val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
+        field.performClick()
+        field.performTextReplacement("clock")
+        val before = field.fetchSemanticsNode().boundsInRoot
+        val list = compose.onNode(androidx.compose.ui.test.hasScrollAction())
+        val bottom = list.fetchSemanticsNode().boundsInRoot.bottom
+        showKeyboard(300)
+        assertThat(field.fetchSemanticsNode().boundsInRoot).isEqualTo(before)
+        assertThat(before.bottom).isLessThan(bottom - 300)
+        assertThat(list.fetchSemanticsNode().boundsInRoot.bottom).isEqualTo(bottom - 300)
+    }
+
+    private fun checkName(dock: Boolean, centered: Boolean) {
+        show(dockFolder = dock, centered = centered)
+        editFolder()
+        val bottom = root().fetchSemanticsNode().boundsInRoot.bottom
+        val keyboard = (bottom * 0.62f).roundToInt()
+        showKeyboard(keyboard)
+        val name = compose.onNode(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        assertThat(name.height).isAtLeast(48f)
+        assertThat(name.top).isAtLeast(0f)
+        assertThat(name.bottom).isAtMost(bottom - keyboard)
+    }
+
+    private fun showKeyboard(keyboard: Int) {
+        compose.runOnIdle {
+            val view = compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            view.dispatchApplyWindowInsets(WindowInsets.Builder()
+                .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .setVisible(WindowInsets.Type.ime(), true).build())
+        }
     }
 
     private fun dropInGap(label: String) {

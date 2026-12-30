@@ -2,6 +2,7 @@ package org.arkikeskus.launcher.feature.home
 
 import android.app.Application
 import android.provider.Settings
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,17 @@ class ChargeGlowTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
+    private fun awaitSweep(active: Boolean) {
+        compose.waitUntil(10_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            // The observer writes outside composition. If a previous test left a notification
+            // queued, advancing the clock alone cannot wake a sweep that has no frame pending.
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeByFrame()
+            (sweep != null) == active
+        }
+    }
+
     @Test fun theSweepRunsWhileChargingWithAnimationsOn() {
         compose.mainClock.autoAdvance = false
         compose.setContent { sweep = rememberChargeSweep(active = true) }
@@ -137,7 +149,7 @@ class ChargeGlowTest {
         val running = sweep!!
 
         setSystemAnimations(0f)
-        compose.mainClock.advanceTimeBy(200)
+        awaitSweep(active = false)
 
         // The glyph is handed no sweep any more, and the one it was handed draws nothing in the meantime:
         // an endless animation at scale 0 jumps to its end, a glyph drawn full on a half-empty battery.
@@ -153,7 +165,7 @@ class ChargeGlowTest {
         assertThat(sweep).isNull()
 
         setSystemAnimations(1f)
-        compose.mainClock.advanceTimeBy(900)
+        awaitSweep(active = true)
 
         assertThat(sweep).isNotNull()
     }

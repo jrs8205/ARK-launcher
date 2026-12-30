@@ -1092,7 +1092,7 @@ private fun HomeScreenOfProfile(
                     openFolderId = null
                 },
                 placedKeys = uiState.placedKeys,
-            candidates = remember(uiState.apps, openFolder) { folderCandidates(uiState.apps, openFolder) },
+                candidates = remember(uiState.apps, openFolder) { folderCandidates(uiState.apps, openFolder) },
                 onAddApps = { viewModel.addAppsToFolder(openFolder.id, it, profile) },
                 onSortByName = { viewModel.sortFolderByName(openFolder.id, profile) },
                 // The card would cover the picker: close it first.
