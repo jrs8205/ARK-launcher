@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -374,10 +375,8 @@ fun AnchoredCardInPlace(
     anchor: IntOffset,
     preferAbove: Boolean,
     caretColor: Color,
+    insets: WindowInsets,
     modifier: Modifier = Modifier,
-    /** Pixels at the parent's top and bottom the card keeps out of (the system bars over the home screen). */
-    safeTop: Int = 0,
-    safeBottom: Int = 0,
     body: @Composable () -> Unit,
 ) {
     Layout(
@@ -387,6 +386,8 @@ fun AnchoredCardInPlace(
         ),
         modifier = modifier,
     ) { (bodies, carets), constraints ->
+        val safeTop = insets.getTop(this)
+        val safeBottom = insets.getBottom(this)
         val margin = POPUP_MARGIN_PX
         val cardMeasurable = bodies.single()
         val caret = carets.single().measure(Constraints())

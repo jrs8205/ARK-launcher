@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import org.arkikeskus.launcher.ui.DimSystemBars
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -667,6 +668,7 @@ internal fun FolderCard(
             }
         }
         }
+        val insets = if (editing) WindowInsets.safeDrawing else WindowInsets.systemBars
         if (anchorBounds != null && !centered) {
             // By the folder's icon, like the app drawer's card and the menus: under an icon in the upper half
             // of the window, over one lower down.
@@ -677,13 +679,11 @@ internal fun FolderCard(
                 preferAbove = preferAbove,
                 caretColor = cardColors.container,
                 modifier = Modifier.fillMaxSize(),
-                // A full folder's card is tall: it stops short of the status and navigation bars.
-                safeTop = WindowInsets.systemBars.getTop(density),
-                safeBottom = WindowInsets.systemBars.getBottom(density),
+                insets = insets,
                 body = card,
             )
         } else {
-            val safeArea = if (centered) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier
+            val safeArea = if (centered || editing) Modifier.windowInsetsPadding(insets) else Modifier
             Box(Modifier.fillMaxSize().then(safeArea).padding(vertical = 16.dp), contentAlignment = Alignment.Center) { card() }
         }
     }

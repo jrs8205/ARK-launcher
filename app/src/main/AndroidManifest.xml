@@ -93,6 +93,7 @@
              (tablets, unfolded foldables), which is the desired behavior there. -->
         <activity
             android:name=".LauncherActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
