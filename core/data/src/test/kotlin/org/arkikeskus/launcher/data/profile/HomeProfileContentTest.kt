@@ -2,14 +2,22 @@ package org.arkikeskus.launcher.data.profile
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.arkikeskus.launcher.data.HomeFolderIcons
 import org.arkikeskus.launcher.data.HomeLayout
+import org.arkikeskus.launcher.data.SettingsRepository
 import org.arkikeskus.launcher.data.local.HomeItemEntity
 import org.arkikeskus.launcher.model.CustomIcon
 import org.arkikeskus.launcher.model.LauncherSettings
@@ -69,6 +77,69 @@ class HomeProfileContentTest {
                 HomeProfileContent(settings(1), layout(1, "com.mail"), icons(1, "home:7").icons, icons(1).drawerFolders),
                 HomeProfileContent(settings(2, columns = 5), layout(2, "com.maps"), icons(2, "home:9").icons, icons(2).drawerFolders),
             ).inOrder()
+        }
+    }
+
+    // Like a main looper: posts from outside wait in order, continuations on it run immediately.
+    private class Reader : CoroutineDispatcher() {
+        private val posted = ArrayDeque<Runnable>()
+        private var reading = false
+        override fun isDispatchNeeded(context: CoroutineContext) = !reading
+        override fun dispatch(context: CoroutineContext, block: Runnable) { posted.addLast(block) }
+
+        fun next() {
+            reading = true
+            try { posted.removeFirst().run() } finally { reading = false }
+        }
+
+        fun drain() { while (posted.isNotEmpty()) next() }
+    }
+
+    private enum class Part { Settings, Layout, Icons }
+
+    @Test fun settingsReadingBeforeCommitStillGetTheSwitch() = earlyRead(Part.Settings)
+    @Test fun layoutReadingBeforeCommitStillGetsTheSwitch() = earlyRead(Part.Layout)
+    @Test fun iconsReadingBeforeCommitStillGetTheSwitch() = earlyRead(Part.Icons)
+
+    private fun earlyRead(early: Part) = runTest {
+        val main = CountingStore()
+        val files = FakeHomeProfileFiles()
+        val view = ProfiledPreferences(main, files)
+        val store = HomeProfileStore(main, view, files)
+        val repository = SettingsRepository(view, view)
+        val reader = Reader()
+        val ids = mutableMapOf<Part, Long>()
+        val seen = mutableListOf<Long>()
+
+        fun <T> Flow<T>.watch(part: Part, id: (T) -> Long): Flow<T> =
+            (if (part == early) flowOn(reader) else this).onEach { ids[part] = id(it) }
+
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            homeProfileContent(
+                repository.settings.watch(Part.Settings) { it.homeProfileId },
+                store.id.map { layout(it) }.watch(Part.Layout) { it.profileId },
+                repository.folderIconsOfProfile.watch(Part.Icons) { it.homeProfileId },
+            ).map { it.homeProfileId }.distinctUntilChanged().collect { seen.add(it) }
+        }
+        try {
+            reader.drain()
+            assertThat(seen).containsExactly(1L)
+            // Creating Work queues a file read. Run it when the switch has published its
+            // cached target but has not returned yet. Leave the switch notifications queued.
+            val work = checkNotNull(store.create("Work", null))
+            main.afterWrite = { cached ->
+                assertThat(ProfiledPreferences.activeId(cached)).isEqualTo(work.id)
+                reader.next()
+                assertThat(ids.values.toSet()).containsExactly(1L)
+                assertThat(seen).containsExactly(1L)
+            }
+            store.setActive(work.id)
+            reader.drain()
+            assertWithMessage("Last profile per input: %s", ids).that(ids.values.toSet()).containsExactly(work.id)
+            assertThat(seen).containsExactly(1L, work.id).inOrder()
+        } finally {
+            collector.cancel()
+            reader.drain()
         }
     }
 

@@ -77,8 +77,16 @@ class ProfiledPreferences(
     /** The settings file itself: where the pointer to the profile that is on is written ([leaveHeld]). */
     private val file: DataStore<Preferences> = settingsFile
 
-    /** Which profile to show when the store's cached pointer differs from the accepted one. */
-    private val unsaved = MutableStateFlow<Unsaved?>(null)
+    // A reader may see the cached target and mask it before receiving the pending notification.
+    // Give each acceptance a distinct identity. Otherwise StateFlow can skip null -> pending -> null
+    // and that reader keeps showing the old profile even after the write succeeds.
+    private class Pointer(val pending: Unsaved? = null)
+    private val pointer = MutableStateFlow(Pointer())
+    private var unsaved: Unsaved?
+        get() = pointer.value.pending
+        set(value) {
+            if (value !== pointer.value.pending) pointer.value = Pointer(value)
+        }
 
     /** [leaveHeld] leaves a file naming the unreadable profile; [switchActive] may have a cache
      * naming the uncommitted target. [saying] shows [shown] whenever those values still name [named]. */
@@ -124,17 +132,17 @@ class ProfiledPreferences(
     internal suspend fun switchActive(from: Long, to: Long) = withContext<Unit>(NonCancellable) {
         // Repair a previous discrepancy first. Otherwise a retry of the same switch could match the
         // cached value and report success without writing anything to disk.
-        if (unsaved.value != null) main.updateData { it }
-        unsaved.value = Unsaved(named = to, shown = from)
+        if (unsaved != null) main.updateData { it }
+        unsaved = Unsaved(named = to, shown = from)
         main.edit { it[ACTIVE] = to }
     }
 
     private inner class Pointed(private val held: DataStore<Preferences>) : DataStore<Preferences> {
         // A file emission can reach combine before the notification of a switch already in progress.
-        override val data: Flow<Preferences> = held.data.combine(unsaved) { values, _ -> saying(values, unsaved.value) }
+        override val data: Flow<Preferences> = held.data.combine(pointer) { values, _ -> saying(values, unsaved) }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
-            held.updateData { transform(saying(it, unsaved.value)) }.also { unsaved.value = null }
+            held.updateData { transform(saying(it, unsaved)) }.also { unsaved = null }
     }
 
     /** Uses the accepted pointer while the stored values name the uncommitted one and still list its replacement. */
@@ -238,9 +246,9 @@ class ProfiledPreferences(
         withContext(NonCancellable) {
             try {
                 file.updateData { held -> held.toMutablePreferences().apply { this[ACTIVE] = on }.toPreferences() }
-                unsaved.value = null
+                unsaved = null
             } catch (failed: IOException) {
-                unsaved.value = Unsaved(named = unreadable, shown = on)
+                unsaved = Unsaved(named = unreadable, shown = on)
             }
             leftProfile.value = unreadable
         }
