@@ -361,18 +361,18 @@ class HomeShortcutDropTest {
         val icon = CustomIcon.FromPack("pack", "site")
         show(icon = icon)
         val repo = wiring.settingsRepository
-        whileTheMainLooperTurns {
+        val bookmark = whileTheMainLooperTurns {
             val key = repo.shortcutIcons.first().keys.single()
             repo.editShortcut(key, icon, "Bookmark", true)
             assertThat(repo.shortcutLabels.first()[key]).isEqualTo("Bookmark")
+            key
         }
         openFolder()
         editBookmark()
         compose.onNodeWithText("Reset to default").performClick()
-        compose.waitForIdle()
-        whileTheMainLooperTurns {
-            assertThat(repo.shortcutIcons.first()).isEmpty()
-            assertThat(repo.shortcutLabels.first()).isEmpty()
+        whileTheMainLooperTurns("the reset shortcut icon and name") {
+            assertThat(repo.shortcutIcons.first { bookmark !in it }).isEmpty()
+            assertThat(repo.shortcutLabels.first { bookmark !in it }).isEmpty()
         }
     }
 
