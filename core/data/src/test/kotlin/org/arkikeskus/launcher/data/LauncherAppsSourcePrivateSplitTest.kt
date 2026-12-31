@@ -125,12 +125,18 @@ class LauncherAppsSourcePrivateSplitTest {
     @Config(shadows = [HeldInstallTime::class])
     @Test fun anOvertakenInstallTimeCannotReachTheCard() = runTest {
         scan(second(ProfileKind.Private))
+        val initial = emissions.value.size
         val first = backgroundScope.async(Dispatchers.Default) { source.installTimes.first { it != null } }
         try {
             assertThat(HeldInstallTime.began.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
-            val before = emissions.value.size
-            reloads.emit(Unit)
-            withContext(Dispatchers.Default) { withTimeout(10_000) { emissions.first { it.size > before } } }
+            withContext(Dispatchers.Default) {
+                withTimeout(10_000) {
+                    // The reader's own listing must not count as the reload that overtakes it.
+                    val before = emissions.first { it.size > initial }.size
+                    reloads.emit(Unit)
+                    emissions.first { it.size > before }
+                }
+            }
         } finally {
             HeldInstallTime.release.countDown()
         }
@@ -175,9 +181,15 @@ class LauncherAppsSourcePrivateSplitTest {
         assertThat(source.retainsInstallListing).isFalse()
         assertThat(HeldInstallTime.reading.get()).isEqualTo(0)
         HeldInstallTime.release.countDown()
-        withContext(Dispatchers.Default) { withTimeout(10_000) { source.installTimes.first { it != null } } }
-        assertThat(emissions.value.size).isGreaterThan(1)
-        assertThat(source.retainsInstallListing).isFalse()
+        val before = emissions.value.size
+        withContext(Dispatchers.Default) {
+            withTimeout(10_000) {
+                source.installTimes.first { it != null }
+                assertThat(source.retainsInstallListing).isFalse()
+                // Dates and app labels are delivered independently.
+                emissions.first { it.size > before }
+            }
+        }
     }
 
     @Test fun aLockedPrivateSpaceHasNoList() = runTest {
