@@ -607,13 +607,13 @@ class HomeShortcutCopiesTest {
         assertThat(start().pages()).hasSize(2)
         whileTheMainLooperTurns { started.await(); ShortcutPinLock.withLock { } }
         assertThat(files()).hasSize(2)
-        val pruned = CompletableDeferred<Unit>()
-        wiring.onValidPins = { pruned.complete(Unit) }
+        wiring.onValidPins = null
         answers.setHasShortcutHostPermission(true)
-        whileTheMainLooperTurns {
+        whileTheMainLooperTurns("the confirmed shortcut loss after access returns") {
             current!!.refreshShortcutAccess().join()
             current!!.uiState.first { it.pages().singleOrNull()?.label == "Still here" }
-            pruned.await()
+            // Saving the surviving shortcut's new label also checks the valid pins, possibly before the sweep.
+            wiring.dao.observeAll().first { items -> items.none { it.id == rows.first().id } }
             ShortcutPinLock.withLock {
                 assertThat(wiring.dao.getAll().map { it.id }).containsExactly(rows.last().id)
                 assertThat(wiring.homeLayoutRepository.shortcutCopy(rows.first())).isNull()
