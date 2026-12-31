@@ -22,8 +22,8 @@ android {
     defaultConfig {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         applicationId = "org.arkikeskus.launcher"
-        versionCode = 80
-        versionName = "1.4.0"
+        versionCode = 81
+        versionName = "1.4.1"
     }
 
     // F-Droid rejects the Play "Dependency metadata" signing block AGP adds by default.
