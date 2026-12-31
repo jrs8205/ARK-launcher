@@ -1904,8 +1904,11 @@ class AppDrawerScreenTest {
             }
             else -> {
                 add.performClick()
-                settle()
-                val rows = whileTheMainLooperTurns { wiring.dao.getContainerOrdered(dock) }
+                val rows = whileTheMainLooperTurns("the added dock app") {
+                    wiring.dao.observeAll().first { items ->
+                        items.any { it.containerId == dock && it.packageName == docsApp }
+                    }.filter { it.containerId == dock }
+                }
                 assertThat(rows.map { it.packageName }).containsExactly(mailApp, mapsApp, "com.missing", docsApp).inOrder()
             }
         }
@@ -1959,8 +1962,12 @@ class AppDrawerScreenTest {
         tile.performTouchInput { repeat(5) { moveBy(Offset(0f, 23f)) } }
         settle()
         tile.performTouchInput { up() }
-        settle()
-        val rows = whileTheMainLooperTurns { wiring.dao.getAll() }
+        val rows = whileTheMainLooperTurns("the dock shortcut and the dropped app in one folder") {
+            wiring.dao.observeAll().first { items ->
+                val folder = items.singleOrNull { it.id == row }?.containerId
+                folder != null && folder > 0 && items.any { it.containerId == folder && it.packageName == mailApp }
+            }
+        }
         val folder = rows.single { it.id == row }.containerId
         assertThat(folder).isGreaterThan(0L)
         assertThat(rows.filter { it.containerId == folder }.map { it.packageName }).containsExactly("browser", mailApp)
