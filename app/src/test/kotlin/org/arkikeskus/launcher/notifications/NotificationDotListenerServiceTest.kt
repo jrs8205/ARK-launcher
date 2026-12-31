@@ -448,8 +448,8 @@ class NotificationDotListenerServiceTest {
         profiles.changed.tryEmit(Unit)
 
         // Nothing new is posted: the notification that waited is read because the profile's kind is known.
-        await("the work notification") { service.badgeRepository.badges.value == mapOf("chat.app/10" to 1) }
-        assertThat(service.badgeRepository.people.value).hasSize(1)
+        await("the work notification in people") { service.badgeRepository.people.value.size == 1 }
+        assertThat(service.badgeRepository.badges.value).containsExactly("chat.app/10", 1)
     }
 
     @Config(sdk = [35])
@@ -841,8 +841,8 @@ class NotificationDotListenerServiceTest {
 
         profiles.list = listOf(own, ProfileSnapshot(10, ProfileKind.Managed, badged = false, paused = false))
         profiles.changed.tryEmit(Unit)
-        await("the work notification") { service.badgeRepository.badges.value == mapOf("chat.app/10" to 1) }
-        assertThat(screensaverKeys()).containsExactly(fromWork.key)
+        await("the work notification on the screensaver") { screensaverKeys() == listOf(fromWork.key) }
+        assertThat(service.badgeRepository.badges.value).containsExactly("chat.app/10", 1)
     }
 
     @Test fun aHeldNotificationReachesTheScreensaversListOnlyWhenItIsReleased() {
