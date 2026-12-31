@@ -5,7 +5,7 @@
 [![Aptoide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fws75.aptoide.com%2Fapi%2F7%2Fapp%2FgetMeta%3Fpackage_name%3Dorg.arkikeskus.launcher&query=%24.data.file.vername&label=Aptoide&prefix=v)](https://ark-launcher.en.aptoide.com/app)
 [![APKPure](https://img.shields.io/badge/APKPure-available-blue)](https://apkpure.com/p/org.arkikeskus.launcher)
 [![SourceForge](https://img.shields.io/badge/SourceForge-mirror-blue)](https://sourceforge.net/projects/ark-launcher/)
-[![VirusTotal](https://img.shields.io/badge/VirusTotal-1.4.0%3A%200%20%2F%2059-brightgreen)](https://www.virustotal.com/gui/file/44d0ceb71504e0a20a1333561de681517ea312f71fc235e9a88dffb0dd2bc70a)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-1.4.1%3A%200%20%2F%2067-brightgreen)](https://www.virustotal.com/gui/file/1b81ef96f50d0d2b79f81383cf69ea8b988dd2062dd036c78a68ad56113d34cc)
 [![License: Apache-2.0](https://img.shields.io/github/license/jrs8205/ARK-launcher)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/jrs8205/ARK-launcher/total)](https://github.com/jrs8205/ARK-launcher/releases)
 [![Built with Jetpack Compose](https://img.shields.io/badge/Built%20with-Jetpack%20Compose-4285F4)](https://developer.android.com/jetpack/compose)
@@ -42,7 +42,7 @@ your device to install. To update, install the newer APK from the same page (Set
 mirrored on [**SourceForge**](https://sourceforge.net/projects/ark-launcher/).
 
 Every release APK is checked on VirusTotal before it is published:
-[**VirusTotal scan of 1.4.0**](https://www.virustotal.com/gui/file/44d0ceb71504e0a20a1333561de681517ea312f71fc235e9a88dffb0dd2bc70a)
+[**VirusTotal scan of 1.4.1**](https://www.virustotal.com/gui/file/1b81ef96f50d0d2b79f81383cf69ea8b988dd2062dd036c78a68ad56113d34cc)
 (none of 67 engines flags it).
 
 ARK-Launcher is also on [**F-Droid**](https://f-droid.org/packages/org.arkikeskus.launcher/).
